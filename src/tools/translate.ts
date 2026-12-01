@@ -387,7 +387,9 @@ export function registerTranslateTools(server: McpServer): void {
         "language into others. Internal links are re-localised, meta comes out at SEO " +
         "sizes, slugs come out ASCII. Returns a job id immediately — poll " +
         "auto_translate_status. By default only fills MISSING languages; set overwrite:true " +
-        "to redo existing ones. For a whole brand at once use translate_everything. " +
+        "to redo existing ones — that re-translates the body, excerpt, meta description and " +
+        "focus keyword but KEEPS each language's title, slug and meta title (change those with " +
+        "the translation update tools). For a whole brand at once use translate_everything. " +
         "Requires login.",
       inputSchema: {
         project: projectParam,
@@ -740,7 +742,11 @@ export function registerTranslateTools(server: McpServer): void {
         overwrite: z
           .boolean()
           .default(false)
-          .describe("Redo languages that already exist instead of only filling gaps."),
+          .describe(
+            "Redo languages that already exist instead of only filling gaps. Their title, " +
+              "slug and meta title are kept; the body, excerpt, meta description and focus " +
+              "keyword are re-translated.",
+          ),
         concurrency: z
           .number()
           .int()
