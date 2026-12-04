@@ -1193,6 +1193,16 @@ test("create_before_after: inline cases keep the style_5 fields; style_5 is acce
   assert.ok(!schema.safeParse([{ months_after: 601 }]).success);
 });
 
+test("update_before_after: style_7 (the compare slider) and its results page go as given", async () => {
+  const r = await call("update_before_after", { project: PROJECT, before_after_id: 11, style: "style_7", results_page_id: 105 });
+  assert.ok(!isError(r));
+  assert.ok(lastCall().url.endsWith("/admin/before-afters/11"));
+  assert.deepEqual(lastBody(), { style: "style_7", results_page_id: 105 });
+  const refused = await call("update_before_after", { project: PROJECT, before_after_id: 11, style: "style_8" });
+  assert.ok(isError(refused));
+  assert.match(definitions.get("update_before_after").inputSchema.style.description, /style_7/);
+});
+
 test("before/after angles and categories: list / create / update / delete", async () => {
   for (const [collection, entity] of [["angles", "angle"], ["categories", "category"]]) {
     await call(`list_before_after_${collection}`, { project: PROJECT });

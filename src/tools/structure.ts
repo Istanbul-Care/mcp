@@ -919,7 +919,10 @@ export function registerStructureTools(server: McpServer): void {
         .int()
         .min(0)
         .optional()
-        .describe("style_6: the page with all the results ('All results' links to it, in each language); 0 clears."),
+        .describe(
+          "style_6 / style_7: the page with all the results ('All results' / 'See all results' " +
+            "links to it, in each language); 0 clears.",
+        ),
       sort_order: sortOrder,
       language_id: z.number().int().optional(),
       title: z.string().optional(),

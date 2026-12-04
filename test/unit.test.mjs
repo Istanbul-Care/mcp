@@ -434,6 +434,11 @@ test("pruned: an explicit null still goes through", () => {
   assert.deepEqual(pruned({ logo_id: null }), { logo_id: null });
 });
 
+test("vocabulary: the before/after compare slider (style_7) is a real style (WEB #170)", () => {
+  assert.equal(checkVocabulary("before_after_style", "style_7").ok, true);
+  assert.equal(checkVocabulary("before_after_style", "style_8").ok, false);
+});
+
 test("vocabulary: the FAQ's v8 style is a real style", () => {
   assert.equal(checkVocabulary("faq_style", "whatsapp_box_faq").ok, true);
 });

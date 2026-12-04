@@ -121,7 +121,7 @@ export function caseTagFields(args: Record<string, unknown>): Record<string, unk
 }
 
 export const BEFORE_AFTER_STYLE_TEXT =
-  "style_1 … style_6 (get_vocabularies before_after_style). style_5 = cases by angle: each " +
+  "style_1 … style_7 (get_vocabularies before_after_style). style_5 = cases by angle: each " +
   "case's photos from several angles with a category filter, using each case's angle_id, " +
   "views, category_ids and months_after — create the angles and categories first " +
   "(create_before_after_angle / create_before_after_category). style_6 = the results finder, " +
@@ -132,4 +132,8 @@ export const BEFORE_AFTER_STYLE_TEXT =
   "create the angles first: Right, Left, Top…), the FIRST name (patient_name) and " +
   "'12 months · 4,000 grafts' (months_after, graft). To change a patient's photos: upload_media, " +
   "then update_gallery_item with before_media_id / after_media_id (the own pair) and views " +
-  "(the other angles). Real patients only, names with their written consent.";
+  "(the other angles). Real patients only, names with their written consent. style_7 = the " +
+  "PRIMA | DOPO compare slider: each case's own before/after pair with a line the visitor " +
+  "drags, filter tabs from the before/after categories (each case's category_ids), an info " +
+  "line under each case (technique · graft · months_after) and 'See all results' " +
+  "(results_page_id).";
