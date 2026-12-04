@@ -105,6 +105,8 @@ agent is doing the writing.
 | `update_post_category` / `update_service_category` | ✓ | Set or remove a category's icon — shown beside it where a header menu lists categories; `update_post_category` also gives a blog category its own sitemap (`sitemap_name`: its posts move to `<name>-sitemap.xml`; `sitemap_page_id`: the page listing them, which heads that sitemap) |
 | `create_tag` / `add_tag_translation` | ✓ | Create/translate a tag |
 | `list_post_faqs` / `add_post_faq` / `add_faq_translation` / `delete_faq` | ✓ | A post's FAQ block + FAQPage schema |
+| `list_page_faqs` / `add_page_faq` / `update_faq` | ✓ | A page's FAQs (its `page_faq` block) the same way; an FAQ's `category_ids` (on add, or `update_faq`, which also moves its `sort_order`) are the tabs of the page FAQ style `split_faq` — two columns, the heading and a WhatsApp card left, the questions right under All + each category |
+| `list_faq_categories` / `create_faq_category` / `update_faq_category` / `delete_faq_category` | ✓ | The brand's FAQ categories: a name (and slug, made from the name when left out) per language, an order and a parent; create takes every language at once, update changes the languages sent and adds new ones; deleting one leaves its FAQs in place |
 | `list_seo_schemas` / `set_post_seo_schema` | ✓ | Structured data (JSON-LD) |
 | `read_public_page` | – | A published page by slug path, with its real body HTML and full section payloads |
 | `list_pages` / `get_page` | ✓ | Pages with translations / one page's structure and SEO fields |

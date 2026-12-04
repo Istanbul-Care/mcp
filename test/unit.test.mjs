@@ -443,6 +443,11 @@ test("vocabulary: the FAQ's v8 style is a real style", () => {
   assert.equal(checkVocabulary("faq_style", "whatsapp_box_faq").ok, true);
 });
 
+test("vocabulary: the two-column FAQ with category tabs (split_faq) is a real style (WEB #179)", () => {
+  assert.equal(checkVocabulary("faq_style", "split_faq").ok, true);
+  assert.equal(checkVocabulary("faq_style", "split").ok, false);
+});
+
 test("vocabulary: the v8 footer and its licence/accreditation groups are real values", () => {
   assert.equal(checkVocabulary("footer_style", "v8").ok, true);
   assert.equal(checkVocabulary("footer_section_group", "licence").ok, true);

@@ -2476,6 +2476,208 @@ test("create_contact_form / update_contact_form: field_settings per field (WEB #
 });
 
 
+test("update_page: page_faq takes split_faq; an unknown style is refused before the request", async () => {
+  const page_faq = { enabled: true, order: 9, grid_columns: 12, style: "split_faq" };
+  const r = await call("update_page", { project: PROJECT, page_id: 5, page_faq });
+  assert.ok(!isError(r));
+  assert.deepEqual(lastBody().page_faq, page_faq);
+  calls = [];
+  const refused = await call("update_page", { project: PROJECT, page_id: 5, page_faq: { enabled: true, style: "split" } });
+  assert.ok(isError(refused));
+  assert.equal(calls.length, 0);
+});
+
+test("add_page_faq / add_post_faq: POST /admin/faqs with the owner and the FAQ's categories", async () => {
+  let r = await call("add_page_faq", {
+    project: PROJECT,
+    page_id: 54,
+    language_id: 22,
+    question: "How much?",
+    answer: "<p>From 1,450 €.</p>",
+    sort_order: 0,
+    category_ids: [3, 5],
+  });
+  assert.ok(!isError(r));
+  assert.equal(lastCall().method, "POST");
+  assert.ok(lastCall().url.endsWith("/admin/faqs"));
+  assert.deepEqual(lastBody(), {
+    owner_type: "page",
+    owner_id: 54,
+    language_id: 22,
+    question: "How much?",
+    answer: "<p>From 1,450 €.</p>",
+    sort_order: 0,
+    category_ids: [3, 5],
+  });
+  assert.equal(JSON.parse(r.content[0].text).page_id, 54);
+
+  r = await call("add_post_faq", { project: PROJECT, post_id: 7, question: "Q", answer: "A", sort_order: 1, category_ids: [3] });
+  assert.ok(!isError(r));
+  assert.equal(lastBody().owner_type, "post");
+  assert.equal(lastBody().owner_id, 7);
+  assert.deepEqual(lastBody().category_ids, [3]);
+  assert.ok(!definitions.get("add_page_faq").inputSchema.category_ids.safeParse([0]).success);
+});
+
+test("list_page_faqs: the page's FAQs with their categories", async () => {
+  globalThis.fetch = routedFetch({
+    "/admin/faqs": {
+      status: "success",
+      data: {
+        total: 1,
+        faqs: [
+          {
+            id: 9,
+            owner_type: "page",
+            owner_id: 54,
+            categories: [{ id: 3, name: "Costs", slug: "costs", order: 0 }],
+            translations: [{ language: { code: "en" }, question: "Q", answer: "A" }],
+          },
+        ],
+      },
+    },
+  });
+  const out = JSON.parse((await call("list_page_faqs", { project: PROJECT, page_id: 54 })).content[0].text);
+  const url = new URL(lastCall().url);
+  assert.equal(url.searchParams.get("owner_type"), "page");
+  assert.equal(url.searchParams.get("owner_id"), "54");
+  assert.deepEqual(out.faqs[0].categories, [{ id: 3, name: "Costs" }]);
+});
+
+test("update_faq: PUTs only what is given; [] empties the categories; nothing given is refused", async () => {
+  let r = await call("update_faq", { project: PROJECT, faq_id: 9, category_ids: [3, 5] });
+  assert.ok(!isError(r));
+  assert.equal(lastCall().method, "PUT");
+  assert.ok(lastCall().url.endsWith("/admin/faqs/9"));
+  assert.deepEqual(lastBody(), { category_ids: [3, 5] });
+  r = await call("update_faq", { project: PROJECT, faq_id: 9, category_ids: [], sort_order: 2 });
+  assert.deepEqual(lastBody(), { category_ids: [], sort_order: 2 });
+  calls = [];
+  r = await call("update_faq", { project: PROJECT, faq_id: 9 });
+  assert.ok(isError(r));
+  assert.equal(calls.length, 0);
+});
+
+const FAQ_LANGUAGES = {
+  status: "success",
+  data: {
+    languages: [
+      { id: 22, name: "English", code: "en", icon: "", order: 1, is_active: true },
+      { id: 23, name: "Italian", code: "it", icon: "", order: 2, is_active: true },
+    ],
+  },
+};
+
+test("create_faq_category: the first language creates it, the others are added; slugs made from the names", async () => {
+  globalThis.fetch = routedFetch({
+    "/admin/languages": FAQ_LANGUAGES,
+    "/admin/faq-categories": { status: "success", data: { id: 31 } },
+  });
+  const r = await call("create_faq_category", {
+    project: PROJECT,
+    order: 2,
+    translations: [
+      { language_id: 22, name: "FUE" },
+      { language_id: 23, name: "FUE", description: "Tecnica" },
+    ],
+  });
+  assert.ok(!isError(r), r.content[0].text);
+  const writes = calls.filter((c) => c.method === "POST");
+  assert.equal(writes.length, 2);
+  assert.ok(writes[0].url.endsWith("/admin/faq-categories"));
+  assert.deepEqual(JSON.parse(writes[0].body), { language_id: 22, name: "FUE", slug: "fue", order: 2 });
+  assert.ok(writes[1].url.endsWith("/admin/faq-categories/31/translations"));
+  // Slugs are unique across languages, so the second one gets its language code.
+  assert.deepEqual(JSON.parse(writes[1].body), { language_id: 23, name: "FUE", slug: "fue-it", description: "Tecnica" });
+  const out = JSON.parse(r.content[0].text);
+  assert.equal(out.category_id, 31);
+  assert.deepEqual(out.slugs, { en: "fue", it: "fue-it" });
+});
+
+test("create_faq_category: an unknown or repeated language is refused before any write", async () => {
+  globalThis.fetch = routedFetch({ "/admin/languages": FAQ_LANGUAGES });
+  let r = await call("create_faq_category", { project: PROJECT, translations: [{ language_id: 99, name: "X" }] });
+  assert.ok(isError(r));
+  r = await call("create_faq_category", {
+    project: PROJECT,
+    translations: [{ language_id: 22, name: "X" }, { language_id: 22, name: "Y" }],
+  });
+  assert.ok(isError(r));
+  assert.ok(!calls.some((c) => c.method === "POST"));
+});
+
+test("update_faq_category: a language it has is PUT, a new one is POSTed, order and parent go to the category", async () => {
+  globalThis.fetch = routedFetch({
+    "/admin/languages": FAQ_LANGUAGES,
+    "/admin/faq-categories/31": {
+      status: "success",
+      data: {
+        id: 31,
+        parent_id: null,
+        order: 0,
+        translations: [{ language: { id: 22, code: "en" }, name: "Costs", slug: "costs" }],
+      },
+    },
+  });
+  const r = await call("update_faq_category", {
+    project: PROJECT,
+    category_id: 31,
+    order: 4,
+    translations: [
+      { language_id: 22, name: "Prices" },
+      { language_id: 23, name: "Costi" },
+    ],
+  });
+  assert.ok(!isError(r), r.content[0].text);
+  const writes = calls.filter((c) => c.method !== "GET");
+  assert.equal(writes[0].method, "PUT");
+  assert.ok(writes[0].url.endsWith("/admin/faq-categories/31"));
+  assert.deepEqual(JSON.parse(writes[0].body), { order: 4 });
+  assert.equal(writes[1].method, "PUT");
+  assert.ok(writes[1].url.endsWith("/admin/faq-categories/31/translations/22"));
+  assert.deepEqual(JSON.parse(writes[1].body), { name: "Prices" });
+  assert.equal(writes[2].method, "POST");
+  assert.ok(writes[2].url.endsWith("/admin/faq-categories/31/translations"));
+  assert.deepEqual(JSON.parse(writes[2].body), { language_id: 23, name: "Costi", slug: "costi" });
+});
+
+test("update_faq_category: a new language without a name, or nothing to change, is refused", async () => {
+  globalThis.fetch = routedFetch({
+    "/admin/faq-categories/31": {
+      status: "success",
+      data: { id: 31, parent_id: null, order: 0, translations: [{ language: { id: 22, code: "en" }, name: "Costs", slug: "costs" }] },
+    },
+  });
+  let r = await call("update_faq_category", { project: PROJECT, category_id: 31, translations: [{ language_id: 23, slug: "costi" }] });
+  assert.ok(isError(r));
+  r = await call("update_faq_category", { project: PROJECT, category_id: 31 });
+  assert.ok(isError(r));
+  assert.ok(!calls.some((c) => c.method === "PUT" || c.method === "POST"));
+});
+
+test("list_faq_categories / delete_faq_category", async () => {
+  globalThis.fetch = routedFetch({
+    "/admin/faq-categories": {
+      status: "success",
+      data: {
+        total: 2,
+        categories: [
+          { id: 5, parent_id: null, order: 1, translations: [{ language: { id: 22, code: "en" }, name: "Recovery", slug: "recovery" }] },
+          { id: 3, parent_id: null, order: 0, translations: [{ language: { id: 22, code: "en" }, name: "Costs", slug: "costs" }] },
+        ],
+      },
+    },
+  });
+  const out = JSON.parse((await call("list_faq_categories", { project: PROJECT })).content[0].text);
+  assert.deepEqual(out.categories.map((c) => c.id), [3, 5]);
+  assert.equal(out.categories[0].translations[0].name, "Costs");
+
+  const r = await call("delete_faq_category", { project: PROJECT, category_id: 3 });
+  assert.ok(!isError(r));
+  assert.equal(lastCall().method, "DELETE");
+  assert.ok(lastCall().url.endsWith("/admin/faq-categories/3"));
+});
+
 test("relink_redirected_links: POST /admin/redirects/relink, a dry run by default", async () => {
   // NB: the stub server bypasses zod, so pass the defaults explicitly.
   globalThis.fetch = async (url, opts = {}) => {

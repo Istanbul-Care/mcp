@@ -44,10 +44,16 @@ const languageCache = new Map<
 >();
 const LANGUAGE_TTL_MS = 10 * 60_000;
 
-/** Active languages for a brand, with the numeric ids translations key off. */
-export async function getActiveLanguages(project: ProjectId): Promise<LanguageListItem[]> {
+/**
+ * Active languages for a brand, with the numeric ids translations key off.
+ * `fresh` skips the 10-minute cache, for a check that refuses a language.
+ */
+export async function getActiveLanguages(
+  project: ProjectId,
+  options: { fresh?: boolean } = {},
+): Promise<LanguageListItem[]> {
   const cached = languageCache.get(project);
-  if (cached && Date.now() - cached.at < LANGUAGE_TTL_MS) return cached.languages;
+  if (!options.fresh && cached && Date.now() - cached.at < LANGUAGE_TTL_MS) return cached.languages;
 
   const response = await get<Envelope<LanguageListData>>(
     project,

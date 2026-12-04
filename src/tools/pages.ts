@@ -659,11 +659,18 @@ const pageFaqFlagParam = featureFlagParam
     style: z
       .string()
       .optional()
-      .describe("default_faq or word_style_faq. Checked against the values the site renders."),
+      .describe(
+        "default_faq, word_style_faq, whatsapp_box_faq (the v8 list with a WhatsApp box) or " +
+          "split_faq (two columns: the heading, a line and a WhatsApp card on the left; the " +
+          "page's FAQs on the right with their FAQ categories as tabs — All + each category; " +
+          "set them with add_page_faq / update_faq category_ids). Checked against the values " +
+          "the site renders (get_vocabularies faq_style).",
+      ),
   })
   .describe(
-    "The FAQ block. When the page also has single_blog_content enabled it silently renders " +
-      "as a bare accordion instead of the searchable FAQ.",
+    "The FAQ block: the page's own FAQs (list_page_faqs / add_page_faq). When the page also " +
+      "has single_blog_content enabled it silently renders as a bare accordion instead of the " +
+      "searchable FAQ.",
   );
 
 export function registerPageTools(server: McpServer): void {

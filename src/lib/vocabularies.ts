@@ -177,6 +177,7 @@ export const VOCABULARIES: Record<string, Vocabulary> = {
       { value: "default_faq", label: "Searchable FAQ with CTA" },
       { value: "word_style_faq", label: "Word-style FAQ", note: "The site also accepts the misspelling 'world_style_faq'." },
       { value: "whatsapp_box_faq", label: "One list + WhatsApp box (v8)", note: "On the brand's navy: every question once, no categories or search, the first answer open and one open at a time, then a green WhatsApp box (\"Still have a question? Ask a doctor on WhatsApp · Chat now\") going through the lead form to the brand's WhatsApp." },
+      { value: "split_faq", label: "Two columns with category tabs", note: "Left: the heading, a short line and a WhatsApp card. Right: thin-line accordions with the FAQ categories as tabs above them — All, then each category the page's FAQs are in (list_faq_categories; set an FAQ's category_ids with add_page_faq / update_faq). The first question is open." },
     ],
     on_unknown: "Falls back to the searchable FAQ.",
   },
