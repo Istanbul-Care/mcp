@@ -22,13 +22,34 @@ const BLOCKING_CHECKS = new Set([
   "images_have_alt",
 ]);
 
+/**
+ * A service's card price (WEB #172, #173): its lowest price in whole units and
+ * the currency, shown on the card of a page's services section style 4. On an
+ * update a field sent, even as null, changes it and a field left out keeps it.
+ */
+export const priceFromParam = z
+  .number()
+  .int()
+  .min(0)
+  .max(10_000_000)
+  .describe(
+    "The service's lowest price in whole units (1450 = 1,450), shown on its card as " +
+      "'from 1,450 €' (a page's services section style 4).",
+  );
+export const priceCurrencyParam = z
+  .string()
+  .regex(/^[A-Z]{3}$/, "an ISO 4217 code in capitals, e.g. 'EUR'")
+  .describe("ISO 4217 code of price_from: 'EUR', 'GBP', 'USD'. Empty means EUR.");
+
 export function registerServiceTools(server: McpServer): void {
   server.registerTool(
     "list_services",
     {
       title: "List services",
       description:
-        "Services for a brand, including drafts. Each translation carries the composed " +
+        "Services for a brand, including drafts, each with its card price (price_from, " +
+        "price_currency — null means EUR); the ids for a page's services section " +
+        "(update_page services.service_ids). Each translation carries the composed " +
         "full_path (the routable URL). Requires login.",
       inputSchema: {
         project: projectParam,
@@ -58,6 +79,8 @@ export function registerServiceTools(server: McpServer): void {
           services: response.data.services.map((service) => ({
             id: service.id,
             status: service.status,
+            price_from: service.price_from ?? null,
+            price_currency: service.price_currency ?? null,
             categories: service.categories.map((c) => c.name),
             translations: service.translations.map((t) => ({
               language: t.language.code,
@@ -78,7 +101,8 @@ export function registerServiceTools(server: McpServer): void {
         "Creates a service in ONE language as a draft — invisible on the public site until " +
         "published. A service's body lives in its cards, so pass card_ids to attach existing " +
         "cards (or add them later). The slug is the bare leaf; the site composes the routable " +
-        "path from the category chain. Add other languages with the translation tools. " +
+        "path from the category chain. price_from / price_currency give its card the " +
+        "'from 1,450 €' line. Add other languages with the translation tools. " +
         "Requires login.",
       inputSchema: {
         project: projectParam,
@@ -101,6 +125,8 @@ export function registerServiceTools(server: McpServer): void {
         featured_image_id: z.number().int().optional(),
         banner_image_id: z.number().int().optional(),
         sort_order: z.number().int().optional(),
+        price_from: priceFromParam.optional(),
+        price_currency: priceCurrencyParam.optional(),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
@@ -112,6 +138,8 @@ export function registerServiceTools(server: McpServer): void {
       featured_image_id,
       banner_image_id,
       sort_order,
+      price_from,
+      price_currency,
       ...translation
     }) =>
       guard(async () => {
@@ -126,6 +154,8 @@ export function registerServiceTools(server: McpServer): void {
           featured_image_id,
           banner_image_id,
           sort_order,
+          price_from,
+          price_currency,
           status: "draft",
         });
         return ok({
@@ -147,8 +177,9 @@ export function registerServiceTools(server: McpServer): void {
     {
       title: "Read one service",
       description:
-        "Full detail for a service: SEO fields, categories and every translation with its " +
-        "composed full_path. Requires login.",
+        "Full detail for a service: SEO fields, categories, its card price (price_from, " +
+        "price_currency — null means EUR) and every translation with its composed full_path. " +
+        "Requires login.",
       inputSchema: {
         project: projectParam,
         service_id: z.number().int(),
@@ -168,6 +199,8 @@ export function registerServiceTools(server: McpServer): void {
           project,
           id: service.id,
           status: service.status,
+          price_from: service.price_from ?? null,
+          price_currency: service.price_currency ?? null,
           categories: service.categories,
           translations: service.translations.map((t) => ({
             language: t.language.code,

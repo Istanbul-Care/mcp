@@ -25,6 +25,8 @@ import { registerLayoutTools } from "../dist/tools/layout.js";
 import { registerTaxonomyTools } from "../dist/tools/taxonomy.js";
 import { registerDiscoveryTools } from "../dist/tools/discovery.js";
 import { registerBulkContentTools } from "../dist/tools/bulk-content.js";
+import { registerLifecycleTools } from "../dist/tools/lifecycle.js";
+import { registerFaqTools } from "../dist/tools/faq.js";
 import { VOCABULARIES } from "../dist/lib/vocabularies.js";
 
 const PROJECT = "staging";
@@ -78,6 +80,8 @@ before(() => {
     registerTaxonomyTools,
     registerDiscoveryTools,
     registerBulkContentTools,
+    registerLifecycleTools,
+    registerFaqTools,
   ]) {
     register(server);
   }
@@ -274,12 +278,83 @@ test("get_page: shows the reviews block as stored, style and figures included", 
   assert.deepEqual(out.feature_blocks.reviews, REVIEWS_V8);
 });
 
-test("update_page: the services section accepts only style 1, 2 or 3 and category ids", () => {
+test("update_page: the services section accepts style 1 to 4, category ids and service ids", () => {
   const services = definitions.get("update_page").inputSchema.services;
   assert.ok(services.safeParse({ enabled: true, style: 2, category_ids: [4] }).success);
   assert.ok(services.safeParse({ enabled: true, style: 3, category_ids: [4, 5] }).success);
-  assert.ok(!services.safeParse({ enabled: true, style: 4 }).success);
+  assert.ok(services.safeParse({ enabled: true, style: 4, service_ids: [9, 2, 31] }).success);
+  assert.ok(!services.safeParse({ enabled: true, style: 5 }).success);
   assert.ok(!services.safeParse({ enabled: true, category_ids: [0] }).success);
+  assert.ok(!services.safeParse({ enabled: true, service_ids: [0] }).success);
+  assert.ok(!services.safeParse({ enabled: true, service_ids: Array.from({ length: 25 }, (_, i) => i + 1) }).success);
+});
+
+test("update_page: the services section's style 4 and service_ids are sent as given, in their order", async () => {
+  const services = { enabled: true, order: 2, grid_columns: 12, style: 4, category_ids: [], service_ids: [31, 9, 2] };
+  const r = await call("update_page", { project: PROJECT, page_id: 5, services });
+  assert.ok(!isError(r));
+  assert.deepEqual(lastBody().services, services);
+});
+
+test("create_service: carries price_from and price_currency (WEB #172)", async () => {
+  const r = await call("create_service", {
+    project: PROJECT,
+    language_id: 22,
+    title: "FUE",
+    slug: "fue",
+    excerpt: "e",
+    price_from: 1450,
+    price_currency: "EUR",
+  });
+  assert.ok(!isError(r));
+  const body = lastBody();
+  assert.equal(body.price_from, 1450);
+  assert.equal(body.price_currency, "EUR");
+  assert.equal(body.translation.price_from, undefined);
+  const schema = definitions.get("create_service").inputSchema;
+  assert.ok(!schema.price_from.safeParse(-1).success);
+  assert.ok(!schema.price_from.safeParse(14.5).success);
+  assert.ok(!schema.price_currency.safeParse("eur").success);
+  assert.ok(!schema.price_currency.safeParse("€").success);
+});
+
+test("update_service: price fields sent when given, null clears them, left out keeps them", async () => {
+  let r = await call("update_service", { project: PROJECT, service_id: 7, price_from: 1990, price_currency: "GBP" });
+  assert.ok(!isError(r));
+  assert.ok(lastCall().url.endsWith("/admin/services/7"));
+  assert.deepEqual(lastBody(), { price_from: 1990, price_currency: "GBP" });
+
+  r = await call("update_service", { project: PROJECT, service_id: 7, price_from: null, price_currency: null });
+  assert.ok(!isError(r));
+  assert.deepEqual(lastBody(), { price_from: null, price_currency: null });
+
+  r = await call("update_service", { project: PROJECT, service_id: 7, sort_order: 3 });
+  assert.ok(!isError(r));
+  assert.deepEqual(lastBody(), { sort_order: 3 });
+});
+
+test("get_service / list_services: show the card price, null when unset", async () => {
+  globalThis.fetch = routedFetch({
+    "/admin/services/7": {
+      status: "success",
+      data: { id: 7, status: "published", price_from: 1450, price_currency: null, categories: [], translations: [] },
+    },
+    "/admin/services": {
+      status: "success",
+      data: {
+        total: 1,
+        page: 1,
+        total_pages: 1,
+        services: [{ id: 8, status: "draft", categories: [], translations: [] }],
+      },
+    },
+  });
+  const one = JSON.parse((await call("get_service", { project: PROJECT, service_id: 7 })).content[0].text);
+  assert.equal(one.price_from, 1450);
+  assert.equal(one.price_currency, null);
+  const list = JSON.parse((await call("list_services", { project: PROJECT })).content[0].text);
+  assert.equal(list.services[0].price_from, null);
+  assert.equal(list.services[0].price_currency, null);
 });
 
 test("update_hero: sets the spotlight style and its side image (0 removes it)", async () => {

@@ -423,13 +423,16 @@ const graftCalculatorFlagParam = featureFlagParam
 const servicesFlagParam = featureFlagParam
   .extend({
     style: z
-      .union([z.literal(1), z.literal(2), z.literal(3)])
+      .union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)])
       .optional()
       .describe(
         "1 (default): a row of tall photo cards with the categories as tabs above it. " +
           "2: each category's services side by side under the category's name. " +
           "3: the v8 'Our Treatments' — the categories as round tabs, each service a photo card " +
-          "(its featured image with the name on it, its excerpt as the short line, 'Learn more').",
+          "(its featured image with the name on it, its excerpt as the short line, 'Learn more'). " +
+          "4: a grid of cards, three to a row on desktop (two on a phone), each whole card a link: " +
+          "the picture, the full title, one line, the service's price ('from 1,450 €' — its " +
+          "price_from / price_currency, see update_service) and 'Learn more'.",
       ),
     category_ids: z
       .array(z.number().int().positive())
@@ -438,10 +441,18 @@ const servicesFlagParam = featureFlagParam
         "Only these service categories, in this order (ids from list_service_categories). " +
           "Empty or left out shows every category. With a single category, style 1 shows no tabs.",
       ),
+    service_ids: z
+      .array(z.number().int().positive())
+      .max(24)
+      .optional()
+      .describe(
+        "These services, in this order (ids from list_services; at most 24) — wins over " +
+          "category_ids. Empty or left out leaves the choice to the categories.",
+      ),
   })
   .describe(
-    "The page's list of services. The object you pass REPLACES the stored one, so send style " +
-      "and category_ids each time — read get_page (feature_blocks.services) first.",
+    "The page's list of services. The object you pass REPLACES the stored one, so send style, " +
+      "category_ids and service_ids each time — read get_page (feature_blocks.services) first.",
   );
 
 const blogsFlagParam = featureFlagParam

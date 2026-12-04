@@ -260,6 +260,10 @@ export interface ServiceBase<T extends ServiceTranslationListItem> {
   published_at?: string | null;
   scheduled_at?: string | null;
   featured_image_id?: number | null;
+  /** The lowest price in whole units, shown on the service's card ("from 1,450 €"); null when none. */
+  price_from?: number | null;
+  /** ISO 4217 code of price_from; null means EUR. */
+  price_currency?: string | null;
   translations: T[];
   categories: CategoryInfo[];
   deleted_at?: string | null;

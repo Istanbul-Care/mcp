@@ -23,6 +23,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { registerWrite } from "./helpers.js";
+import { priceFromParam, priceCurrencyParam } from "./services.js";
 
 const languageId = z
   .number()
@@ -93,7 +94,8 @@ export function registerLifecycleTools(server: McpServer): void {
     title: "Update a service",
     description:
       "Edits a service's own fields: publication status, categories, images, the cards that " +
-      "make up its body, and its position. Text is per-language — use " +
+      "make up its body, its position and its card price (price_from, price_currency: one " +
+      "sent, even as null, changes it; one left out keeps it). Text is per-language — use " +
       "update_service_translation. Publishing is just status: 'published'.",
     params: {
       service_id: z.number().int(),
@@ -111,6 +113,13 @@ export function registerLifecycleTools(server: McpServer): void {
       banner_image_id: z.number().int().optional(),
       allow_comments: z.boolean().optional(),
       sort_order: z.number().int().optional(),
+      price_from: priceFromParam.nullable().optional().describe(
+        `${priceFromParam.description} null removes it.`,
+      ),
+      price_currency: priceCurrencyParam
+        .nullable()
+        .optional()
+        .describe("ISO 4217 code of price_from: 'EUR', 'GBP', 'USD'. null means EUR."),
     },
     method: "put",
     path: (a) => `/admin/services/${a.service_id}`,
@@ -123,6 +132,8 @@ export function registerLifecycleTools(server: McpServer): void {
       banner_image_id: a.banner_image_id,
       allow_comments: a.allow_comments,
       sort_order: a.sort_order,
+      price_from: a.price_from,
+      price_currency: a.price_currency,
     }),
     checks: (a) =>
       a.status === "scheduled" && !a.scheduled_at
