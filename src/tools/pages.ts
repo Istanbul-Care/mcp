@@ -458,7 +458,7 @@ const servicesFlagParam = featureFlagParam
 const blogsFlagParam = featureFlagParam
   .extend({
     style: z
-      .union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)])
+      .union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)])
       .optional()
       .describe(
         "1 (default): two-column cards, numbered pages. 2: editorial list, previous/next. " +
@@ -469,10 +469,24 @@ const blogsFlagParam = featureFlagParam
           "title), the newest post large beside its excerpt, the rest three to a row, round " +
           "page numbers. On the blog's own page (data_source_type 'blog_list', or the 'blog' " +
           "slug) without the navy banner (banner_style 2) it opens the page itself: the " +
-          "breadcrumb, the page title as H1 and the excerpt on the brand's navy.",
+          "breadcrumb, the page title as H1 and the excerpt on the brand's navy. " +
+          "6: the latest posts only (`limit` of them, 3 when left out) as picture cards — " +
+          "category, title, date and reading time — with no category chips and no paging, " +
+          "then a 'See all articles' link to see_all_url.",
       ),
+    see_all_url: z
+      .string()
+      .max(500)
+      .nullable()
+      .optional()
+      .describe("Style 6: where 'See all articles' goes — a site path such as /it/blog/."),
     author_id: z.number().int().nullable().optional(),
-    limit: z.number().int().min(1).optional(),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .optional()
+      .describe("How many posts. Style 6 shows 3 when it is left out."),
     query_parameters: z
       .string()
       .optional()
@@ -483,8 +497,9 @@ const blogsFlagParam = featureFlagParam
       ),
   })
   .describe(
-    "The blog listing block. The object you pass REPLACES the stored one, so send style each " +
-      "time — read get_page (feature_blocks.blogs) first, or it falls back to style 1.",
+    "The blog listing block. The object you pass REPLACES the stored one, so send style (and " +
+      "see_all_url) each time — read get_page (feature_blocks.blogs) first, or it falls back to " +
+      "style 1.",
   );
 
 /**

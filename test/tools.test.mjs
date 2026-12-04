@@ -202,7 +202,7 @@ test("update_page: the services section takes a style and its categories", async
   assert.deepEqual(JSON.parse(r.content[0].text).changed, ["services"]);
 });
 
-test("update_page: the blog listing takes a style 1 to 5 (5 = the v8 list)", async () => {
+test("update_page: the blog listing takes a style 1 to 6 (5 = the v8 list, 6 = the latest posts)", async () => {
   const blogs = { enabled: true, order: 4, grid_columns: 12, style: 3, query_parameters: "category_id=14" };
   const r = await call("update_page", { project: PROJECT, page_id: 223, blogs });
   assert.ok(!isError(r));
@@ -210,7 +210,19 @@ test("update_page: the blog listing takes a style 1 to 5 (5 = the v8 list)", asy
   const schema = definitions.get("update_page").inputSchema.blogs;
   assert.ok(schema.safeParse({ enabled: true, style: 4 }).success);
   assert.ok(schema.safeParse({ enabled: true, style: 5 }).success);
-  assert.ok(!schema.safeParse({ enabled: true, style: 6 }).success);
+  assert.ok(schema.safeParse({ enabled: true, style: 6 }).success);
+  assert.ok(!schema.safeParse({ enabled: true, style: 7 }).success);
+});
+
+test("update_page: the blog listing's style 6 keeps see_all_url and limit; null is accepted (WEB #180)", async () => {
+  const blogs = { enabled: true, order: 7, grid_columns: 12, style: 6, limit: 3, see_all_url: "/it/blog/" };
+  const r = await call("update_page", { project: PROJECT, page_id: 1, blogs });
+  assert.ok(!isError(r));
+  assert.deepEqual(lastBody().blogs, blogs);
+  const schema = definitions.get("update_page").inputSchema.blogs;
+  assert.deepEqual(schema.safeParse(blogs).data, blogs);
+  assert.ok(schema.safeParse({ enabled: true, style: 6, see_all_url: null }).success);
+  assert.ok(!schema.safeParse({ enabled: true, style: 6, see_all_url: "x".repeat(501) }).success);
 });
 
 test("update_page: a blog page's post design (single_blog_content style 2 = the v8 article)", async () => {
