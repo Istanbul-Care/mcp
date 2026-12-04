@@ -29,6 +29,18 @@ const languageId = z
 
 const order = z.number().int().min(0).optional().describe("Lower sorts first.");
 
+/** What a footer section is (get_vocabularies footer_section_group). */
+const footerGroup = z
+  .string()
+  .optional()
+  .describe(
+    "top_section (default: a link column) or bottom_section (the contact items). The v8 footer " +
+      "(footer style 'v8') also reads: licence, accreditation (a logo: icon_media_id), about (its " +
+      "text items under the logo), hours (its text items as opening hours, with a clock), cta (a " +
+      "strip above the footer: the title is its text, the first item with a url its button) and " +
+      "map (a map picture, icon_media_id, opening the first item's url).",
+  );
+
 const logoDimensions = {
   logo_id: z.number().int().optional(),
   logo_width: z.number().int().min(1).max(5000).optional(),
@@ -225,10 +237,7 @@ export function registerLayoutTools(server: McpServer): void {
     params: {
       footer_translation_id: z.number().int(),
       title: z.string().optional().describe("The column heading."),
-      group: z
-        .string()
-        .optional()
-        .describe("top_section (default) or bottom_section."),
+      group: footerGroup,
       platform: z
         .string()
         .optional()
@@ -264,7 +273,7 @@ export function registerLayoutTools(server: McpServer): void {
     params: {
       section_id: z.number().int(),
       title: z.string().optional(),
-      group: z.string().optional(),
+      group: footerGroup,
       platform: z.string().optional(),
       icon_media_id: z.number().int().optional(),
       doctors_image_id: z.number().int().optional(),

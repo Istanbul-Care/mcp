@@ -110,7 +110,9 @@ export const VOCABULARIES: Record<string, Vocabulary> = {
         note:
           "The brand's navy: logo and social icons, a link column per top_section, a contact column (the " +
           "bottom_section call/mail items, WhatsApp through the lead form, the address with a map button's " +
-          "link), then the licence row (group 'licence' + group 'accreditation' logos) and the copyright line.",
+          "link), then the licence row (group 'licence' + group 'accreditation' logos) and the copyright line. " +
+          "Optional groups: 'about' (the short text under the logo), 'hours' (opening hours in the contact " +
+          "column), 'cta' (a strip above the footer) and 'map' (a map picture that opens Google Maps).",
       },
     ],
     on_unknown: "Falls back to default.",
@@ -354,8 +356,30 @@ export const VOCABULARIES: Record<string, Vocabulary> = {
           "v8 footer only: one logo per section — its icon (icon_media_id), the title as the logo's name; " +
           "an item's link makes the logo a link (new tab).",
       },
+      {
+        value: "about",
+        note: "v8 footer only: its text items are the short description under the logo.",
+      },
+      {
+        value: "hours",
+        note: "v8 footer only: its text items are the opening-hours lines in the contact column, with a clock icon.",
+      },
+      {
+        value: "cta",
+        note:
+          "v8 footer only: a thin strip above the footer — the section title is the strip's text, its " +
+          "first item with a url is the button (label + url).",
+      },
+      {
+        value: "map",
+        note:
+          "v8 footer only: a static map picture that opens Google Maps — the picture is the section's " +
+          "icon (icon_media_id), the link its first item's url.",
+      },
     ],
-    on_unknown: "Not shown (the site shows top_section/empty, bottom_section, and on the v8 footer licence/accreditation).",
+    on_unknown:
+      "Not shown (the site shows top_section/empty, bottom_section, and on the v8 footer licence, " +
+      "accreditation, about, hours, cta and map).",
   },
 
   link_icon: {

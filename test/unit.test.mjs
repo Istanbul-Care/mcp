@@ -454,6 +454,13 @@ test("vocabulary: the v8 footer and its licence/accreditation groups are real va
   assert.equal(checkVocabulary("footer_section_group", "accreditation").ok, true);
 });
 
+test("vocabulary: the v8 footer's about / hours / cta / map groups are real values (WEB #185)", () => {
+  for (const group of ["about", "hours", "cta", "map"]) {
+    assert.equal(checkVocabulary("footer_section_group", group).ok, true, group);
+  }
+  assert.equal(checkVocabulary("footer_section_group", "opening_hours").ok, false);
+});
+
 test("registry: campaign texts are embedded in the row, keyed by language id", () => {
   const surface = getSurface("campaign");
   assert.equal(surface.source.path, "/admin/campaigns");

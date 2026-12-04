@@ -2476,6 +2476,25 @@ test("create_contact_form / update_contact_form: field_settings per field (WEB #
 });
 
 
+test("create_footer_section / update_footer_section: the v8 groups about, hours, cta and map are sent; others refused", async () => {
+  let r = await call("create_footer_section", { project: PROJECT, footer_translation_id: 12, title: "Map", group: "map", icon_media_id: 801 });
+  assert.ok(!isError(r));
+  assert.ok(lastCall().url.endsWith("/admin/footers/translations/12/sections"));
+  assert.deepEqual(lastBody(), { title: "Map", group: "map", icon_media_id: 801 });
+  r = await call("update_footer_section", { project: PROJECT, section_id: 40, group: "hours" });
+  assert.ok(!isError(r));
+  assert.deepEqual(lastBody(), { group: "hours" });
+  for (const group of ["about", "cta"]) {
+    r = await call("update_footer_section", { project: PROJECT, section_id: 40, group });
+    assert.ok(!isError(r), group);
+  }
+  calls = [];
+  r = await call("create_footer_section", { project: PROJECT, footer_translation_id: 12, group: "opening_hours" });
+  assert.ok(isError(r));
+  assert.equal(calls.length, 0);
+  assert.match(definitions.get("create_footer_section").inputSchema.group.description, /hours/);
+});
+
 test("update_page: page_faq takes split_faq; an unknown style is refused before the request", async () => {
   const page_faq = { enabled: true, order: 9, grid_columns: 12, style: "split_faq" };
   const r = await call("update_page", { project: PROJECT, page_id: 5, page_faq });
