@@ -2697,6 +2697,64 @@ test("list_faq_categories / delete_faq_category", async () => {
   assert.ok(lastCall().url.endsWith("/admin/faq-categories/3"));
 });
 
+test("create_contact_form / update_contact_form: field_settings.photos is optional or hidden, never required (WEB #184)", async () => {
+  for (const tool of ["create_contact_form", "update_contact_form"]) {
+    const schema = definitions.get(tool).inputSchema;
+    assert.ok(schema.field_settings.safeParse({ photos: "optional" }).success, tool);
+    assert.ok(schema.field_settings.safeParse({ photos: "hidden", service: "optional" }).success, tool);
+    assert.ok(!schema.field_settings.safeParse({ photos: "required" }).success, tool);
+  }
+  const r = await call("update_contact_form", { project: PROJECT, contact_form_id: 3, field_settings: { photos: "optional" } });
+  assert.ok(!isError(r));
+  assert.deepEqual(lastBody().field_settings, { photos: "optional" });
+});
+
+test("list_form_submissions: a contact form's leads, each one's photos as a count and slots, no links", async () => {
+  globalThis.fetch = routedFetch({
+    "/admin/contact-form/3/submissions": {
+      status: "success",
+      data: {
+        total: 2,
+        page: 1,
+        limit: 20,
+        total_pages: 1,
+        submissions: [
+          {
+            id: 10,
+            full_name: "A",
+            photos: [
+              { id: 1, slot: "front", url: "https://bucket.example/signed?x=1", content_type: "image/jpeg", size: 1000 },
+              { id: 2, slot: "top", url: "https://bucket.example/signed?x=2", content_type: "image/jpeg", size: 1000 },
+            ],
+          },
+          { id: 11, full_name: "B", photos: [] },
+        ],
+      },
+    },
+  });
+  const r = await call("list_form_submissions", { project: PROJECT, contact_form_id: 3, limit: 20 });
+  assert.ok(!isError(r));
+  assert.ok(new URL(lastCall().url).pathname.endsWith("/admin/contact-form/3/submissions"));
+  const out = JSON.parse(r.content[0].text);
+  assert.equal(out.contact_form_id, 3);
+  assert.deepEqual(out.data.submissions[0].photos, { count: 2, slots: ["front", "top"] });
+  assert.equal(out.data.submissions[1].photos, undefined);
+  assert.doesNotMatch(r.content[0].text, /signed/);
+});
+
+test("list_form_submissions: a multi-step form's leads as before; exactly one form is needed", async () => {
+  let r = await call("list_form_submissions", { project: PROJECT, multi_page_form_id: 4, limit: 20 });
+  assert.ok(!isError(r));
+  assert.ok(new URL(lastCall().url).pathname.endsWith("/admin/multi-page-form/4/submissions"));
+  assert.equal(JSON.parse(r.content[0].text).multi_page_form_id, 4);
+  calls = [];
+  r = await call("list_form_submissions", { project: PROJECT, limit: 20 });
+  assert.ok(isError(r));
+  r = await call("list_form_submissions", { project: PROJECT, multi_page_form_id: 4, contact_form_id: 3, limit: 20 });
+  assert.ok(isError(r));
+  assert.equal(calls.length, 0);
+});
+
 test("relink_redirected_links: POST /admin/redirects/relink, a dry run by default", async () => {
   // NB: the stub server bypasses zod, so pass the defaults explicitly.
   globalThis.fetch = async (url, opts = {}) => {

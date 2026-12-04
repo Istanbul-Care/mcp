@@ -19,7 +19,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { get } from "../api/client.js";
 import type { Envelope } from "../api/types.js";
-import { ok, guard, projectParam, registerWrite, ensureVocabulary } from "./helpers.js";
+import { ok, fail, guard, projectParam, registerWrite, ensureVocabulary } from "./helpers.js";
 import { contactFormFieldSettings } from "./forms.js";
 
 const languageId = z
@@ -28,6 +28,28 @@ const languageId = z
   .describe("Numeric language id — call list_languages, not a language code.");
 
 const order = z.number().int().min(0).optional().describe("Lower sorts first.");
+
+interface LeadPhoto {
+  slot?: string;
+}
+
+interface SubmissionListData {
+  submissions?: Array<Record<string, unknown> & { photos?: LeadPhoto[] | null }>;
+  [key: string]: unknown;
+}
+
+/**
+ * A lead's photos (WEB #184) come with links signed for 15 minutes; they are
+ * private pictures of a visitor's scalp and expire before anyone could use
+ * them from a chat, so the list keeps only how many there are and their slots.
+ */
+function withPhotoSummary(
+  submission: Record<string, unknown> & { photos?: LeadPhoto[] | null },
+): Record<string, unknown> {
+  const { photos, ...rest } = submission;
+  if (!Array.isArray(photos) || photos.length === 0) return rest;
+  return { ...rest, photos: { count: photos.length, slots: photos.map((p) => p.slot ?? "other") } };
+}
 
 /** What a footer section is (get_vocabularies footer_section_group). */
 const footerGroup = z
@@ -627,24 +649,37 @@ export function registerLayoutTools(server: McpServer): void {
     {
       title: "List a form's submissions",
       description:
-        "The leads a multi-step form has collected, newest first. Use it to check a form is " +
-        "actually wired up before pointing buttons at it. Requires login.",
+        "The leads a multi-step form (multi_page_form_id) or a contact form (contact_form_id) has " +
+        "collected, newest first. Use it to check a form is actually wired up before pointing " +
+        "buttons at it. A contact-form lead with photos (field_settings.photos) shows how many " +
+        "and their slots (front / top / back / other); the pictures themselves are private and " +
+        "open in the panel. Requires login.",
       inputSchema: {
         project: projectParam,
-        multi_page_form_id: z.number().int(),
+        multi_page_form_id: z.number().int().optional().describe("A multi-step form's leads."),
+        contact_form_id: z.number().int().optional().describe("A contact form's leads."),
         limit: z.number().int().min(1).max(100).default(20),
         page: z.number().int().min(1).optional(),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async ({ project, multi_page_form_id, ...query }) =>
+    async ({ project, multi_page_form_id, contact_form_id, ...query }) =>
       guard(async () => {
-        const response = await get<Envelope<unknown>>(
-          project,
-          `/admin/multi-page-form/${multi_page_form_id}/submissions`,
-          query,
-        );
-        return ok({ project, multi_page_form_id, data: response.data });
+        if ((multi_page_form_id === undefined) === (contact_form_id === undefined)) {
+          return fail("Pass one of multi_page_form_id or contact_form_id.");
+        }
+        const path =
+          contact_form_id !== undefined
+            ? `/admin/contact-form/${contact_form_id}/submissions`
+            : `/admin/multi-page-form/${multi_page_form_id}/submissions`;
+        const response = await get<Envelope<SubmissionListData>>(project, path, query);
+        const data = response.data;
+        const out = Array.isArray(data?.submissions)
+          ? { ...data, submissions: data.submissions.map(withPhotoSummary) }
+          : data;
+        return contact_form_id !== undefined
+          ? ok({ project, contact_form_id, data: out })
+          : ok({ project, multi_page_form_id, data: out });
       }),
   );
 }

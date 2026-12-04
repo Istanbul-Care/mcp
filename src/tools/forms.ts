@@ -27,6 +27,8 @@ export const contactFormFieldSettings = z
     phone_number: fieldMode.optional(),
     language: fieldMode.optional(),
     service: fieldMode.optional(),
+    // "optional" or "hidden" only — photos cannot be made required (WEB #184).
+    photos: z.enum(["optional", "hidden"]).optional(),
   })
   .strict()
   .refine((s) => !(s.phone_number === "hidden" && s.email === "hidden"), {
@@ -39,8 +41,11 @@ export const contactFormFieldSettings = z
     "empty) or \"hidden\" (not on the form), for full_name, email, phone_number, language and " +
     "service (the treatment). A field left out stays required (as before). With language and " +
     "service both hidden the v8 form (style 2) is ONE step: phone, name, email and its button " +
-    "send the lead (the language is the page's). Phone and email cannot both be hidden. On " +
-    "update the map replaces the old one; null clears it (every field required again).",
+    "send the lead (the language is the page's). Phone and email cannot both be hidden. " +
+    "photos is \"optional\" or \"hidden\" only (never required): \"optional\" adds a field for up to " +
+    "3 photos (front, top, back) the visitor may add for a free hair analysis; hidden or left " +
+    "out, the form has no photo field. On update the map replaces the old one; null clears it " +
+    "(every field required again, no photos).",
   );
 
 export function registerFormTools(server: McpServer): void {
