@@ -157,6 +157,8 @@ export interface WriteSpec {
   destructive?: boolean;
   /** Extra keys to echo back so the caller can chain the next call. */
   echo?: string[];
+  /** What of a PUT's answer to pass on (e.g. a bulk edit's failed ids). */
+  result?: (response: any) => Record<string, unknown>;
 }
 
 /** Drop undefined keys so a PUT never blanks a field the caller left out. */
@@ -195,8 +197,13 @@ export function registerWrite(server: McpServer, spec: WriteSpec): void {
           return ok({ project, deleted: true, ...echoed(args, spec.echo) });
         }
         if (spec.method === "put") {
-          await apiPut(project, path, body ?? {});
-          return ok({ project, updated: true, ...echoed(args, spec.echo) });
+          const response = await apiPut<unknown>(project, path, body ?? {});
+          return ok({
+            project,
+            updated: true,
+            ...echoed(args, spec.echo),
+            ...(spec.result ? spec.result(response) : {}),
+          });
         }
         const created = await apiPost<CreatedRow>(project, path, body ?? {});
         return ok({

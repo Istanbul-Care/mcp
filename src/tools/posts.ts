@@ -9,6 +9,7 @@ import type {
   SeoAuditData,
 } from "../api/types.js";
 import { ok, guard, projectParam } from "./helpers.js";
+import { reviewNote } from "../lib/review.js";
 
 const BLOCKING_CHECKS = new Set([
   "focus_in_seo_title",
@@ -104,6 +105,7 @@ export function registerPostTools(server: McpServer): void {
           { language_id },
         );
         const post = response.data;
+        const reviewProblem = reviewNote(post.author_id, post.reviewer_id);
         return ok({
           project,
           id: post.id,
@@ -111,7 +113,10 @@ export function registerPostTools(server: McpServer): void {
           published_at: post.published_at,
           scheduled_at: post.scheduled_at,
           author: post.author_name,
+          author_id: post.author_id ?? null,
           reviewer: post.reviewer_name,
+          reviewer_id: post.reviewer_id ?? null,
+          ...(reviewProblem ? { review_note: reviewProblem } : {}),
           featured_image_id: post.featured_image_id,
           featured_image_url: post.featured_image_url,
           categories: post.categories,

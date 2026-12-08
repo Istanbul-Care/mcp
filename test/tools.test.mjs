@@ -27,6 +27,8 @@ import { registerDiscoveryTools } from "../dist/tools/discovery.js";
 import { registerBulkContentTools } from "../dist/tools/bulk-content.js";
 import { registerLifecycleTools } from "../dist/tools/lifecycle.js";
 import { registerFaqTools } from "../dist/tools/faq.js";
+import { registerPostTools } from "../dist/tools/posts.js";
+import { registerAuthoringTools } from "../dist/tools/authoring.js";
 import { VOCABULARIES } from "../dist/lib/vocabularies.js";
 
 const PROJECT = "staging";
@@ -82,6 +84,8 @@ before(() => {
     registerBulkContentTools,
     registerLifecycleTools,
     registerFaqTools,
+    registerPostTools,
+    registerAuthoringTools,
   ]) {
     register(server);
   }
@@ -2842,4 +2846,124 @@ test("bulk_search_content: POST /admin/content/bulk-search with one rule per ter
     { find: "/es/a/", case_sensitive: false },
     { find: "Old Name", case_sensitive: false },
   ]);
+});
+
+// ---- A post's reviewer (WEB #200, #115) ------------------------------------
+
+test("set_post_metadata: reviewer_id null removes the reviewer, left out keeps it", async () => {
+  let r = await call("set_post_metadata", { project: PROJECT, post_id: 4852, reviewer_id: null });
+  assert.ok(!isError(r));
+  assert.ok(lastCall().url.endsWith("/admin/posts/4852"));
+  assert.equal(lastCall().method, "PUT");
+  assert.deepEqual(lastBody(), { reviewer_id: null });
+
+  r = await call("set_post_metadata", { project: PROJECT, post_id: 4852, reviewer_id: 28 });
+  assert.ok(!isError(r));
+  assert.deepEqual(lastBody(), { reviewer_id: 28 });
+
+  r = await call("set_post_metadata", { project: PROJECT, post_id: 4852, category_ids: [3] });
+  assert.ok(!isError(r));
+  assert.deepEqual(lastBody(), { category_ids: [3] });
+});
+
+test("set_post_metadata: the author as reviewer is refused before any request", async () => {
+  const r = await call("set_post_metadata", { project: PROJECT, post_id: 4852, author_id: 21, reviewer_id: 21 });
+  assert.ok(isError(r));
+  assert.match(r.content[0].text, /someone other than the author/);
+  assert.match(r.content[0].text, /reviewer_id: null/);
+  assert.equal(calls.length, 0);
+});
+
+test("create_post_draft: the reviewer may not be the author, who defaults to the logged-in account", async () => {
+  const draft = {
+    project: PROJECT,
+    language_id: 22,
+    title: "Norwood stage 2",
+    slug: "norwood-stage-2",
+    excerpt: "x",
+    content: "<p>x</p>",
+    robots_index: true,
+    robots_follow: true,
+    allow_comments: true,
+  };
+  let r = await call("create_post_draft", { ...draft, reviewer_id: 1 });
+  assert.ok(isError(r));
+  assert.match(r.content[0].text, /user 1 is both/);
+  assert.equal(calls.length, 0);
+
+  r = await call("create_post_draft", { ...draft, reviewer_id: null });
+  assert.ok(!isError(r));
+  assert.equal(lastBody().author_id, 1);
+  assert.ok(!("reviewer_id" in lastBody()));
+
+  r = await call("create_post_draft", { ...draft, author_id: 28, reviewer_id: 21 });
+  assert.ok(!isError(r));
+  assert.equal(lastBody().author_id, 28);
+  assert.equal(lastBody().reviewer_id, 21);
+});
+
+test("bulk_update_posts: reviewer_id null is sent; the author as reviewer is refused", async () => {
+  let r = await call("bulk_update_posts", { project: PROJECT, post_ids: [1, 2], reviewer_id: null });
+  assert.ok(!isError(r));
+  assert.ok(lastCall().url.endsWith("/admin/posts/bulk-update"));
+  assert.deepEqual(lastBody(), { post_ids: [1, 2], reviewer_id: null });
+
+  calls = [];
+  r = await call("bulk_update_posts", { project: PROJECT, post_ids: [1], author_id: 21, reviewer_id: 21 });
+  assert.ok(isError(r));
+  assert.equal(calls.length, 0);
+});
+
+test("bulk_update_posts: the posts that failed come back with the API's reasons", async () => {
+  globalThis.fetch = routedFetch({
+    "/admin/posts/bulk-update": {
+      status: "success",
+      message: "1 post(s) updated successfully, 1 failed",
+      updated_count: 1,
+      failed_ids: [4852],
+      failed_reasons: { 4852: "The reviewer must be someone other than the author (user 21 is both)." },
+    },
+  });
+  const r = await call("bulk_update_posts", { project: PROJECT, post_ids: [4852, 5025], author_id: 21 });
+  const out = JSON.parse(r.content[0].text);
+  assert.equal(out.updated_count, 1);
+  assert.deepEqual(out.failed_ids, [4852]);
+  assert.match(out.failed_reasons["4852"], /user 21 is both/);
+});
+
+test("get_post: names author and reviewer ids, and says when they are one person", async () => {
+  const post = (author_id, reviewer_id) => ({
+    status: "success",
+    data: {
+      id: 4852,
+      status: "published",
+      author_id,
+      author_name: "Dr. Mehmet Asil Onay",
+      reviewer_id,
+      reviewer_name: reviewer_id ? "Dr. Mehmet Asil Onay" : null,
+      categories: [],
+      tags: [],
+      related_posts: [],
+      translations: [],
+    },
+  });
+  globalThis.fetch = routedFetch({ "/admin/posts/4852": post(21, 21) });
+  let out = JSON.parse((await call("get_post", { project: PROJECT, post_id: 4852 })).content[0].text);
+  assert.equal(out.author_id, 21);
+  assert.equal(out.reviewer_id, 21);
+  assert.match(out.review_note, /no review/);
+
+  globalThis.fetch = routedFetch({ "/admin/posts/4852": post(21, null) });
+  out = JSON.parse((await call("get_post", { project: PROJECT, post_id: 4852 })).content[0].text);
+  assert.equal(out.reviewer_id, null);
+  assert.ok(!("review_note" in out));
+});
+
+test("the reviewer's parameter says null removes it and the author is refused", () => {
+  for (const tool of ["set_post_metadata", "create_post_draft"]) {
+    const text = definitions.get(tool).inputSchema.reviewer_id.description;
+    assert.match(text, /OTHER than its author/, tool);
+  }
+  assert.match(definitions.get("set_post_metadata").inputSchema.reviewer_id.description, /null removes the reviewer/);
+  assert.match(definitions.get("bulk_update_posts").description, /reviewer_id: null removes the reviewer/);
 });

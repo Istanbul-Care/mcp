@@ -5,6 +5,7 @@ import { get, post, put } from "../api/client.js";
 import type { Envelope, PostDetail, SeoAuditData } from "../api/types.js";
 import { getSession } from "../auth/session.js";
 import { coerceSlug } from "../lib/slug.js";
+import { reviewerParam, selfReviewProblem } from "../lib/review.js";
 import { ok, fail, guard, projectParam } from "./helpers.js";
 
 const BLOCKING_CHECKS = new Set([
@@ -72,7 +73,13 @@ export function registerAuthoringTools(server: McpServer): void {
               "creator). Defaults to the logged-in account when omitted, so posts are not " +
               "attributed to 'unknown'. Pass a different user id to credit someone else.",
           ),
-        reviewer_id: z.number().int().optional(),
+        reviewer_id: reviewerParam
+          .optional()
+          .describe(
+            "Who reviewed the post: a panel user OTHER than its author (with author_id left out, " +
+              "the logged-in account is the author, so not you either). Leave it out (or null) " +
+              "for a post nobody else checked — the site then shows no reviewer.",
+          ),
         allow_comments: z.boolean().default(true),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
@@ -81,6 +88,8 @@ export function registerAuthoringTools(server: McpServer): void {
       guard(async () => {
 
         const resolvedAuthorId = author_id ?? getSession(project)?.user.id;
+        const selfReview = selfReviewProblem(resolvedAuthorId, reviewer_id);
+        if (selfReview) return fail(selfReview);
 
         const { slug: cleanSlug, corrected: slugCorrected } = coerceSlug(translation.slug);
         translation.slug = cleanSlug;
@@ -92,7 +101,7 @@ export function registerAuthoringTools(server: McpServer): void {
           category_ids,
           tag_ids,
           author_id: resolvedAuthorId,
-          reviewer_id,
+          reviewer_id: reviewer_id ?? undefined,
           allow_comments,
           status: "draft",
         });
@@ -206,7 +215,9 @@ export function registerAuthoringTools(server: McpServer): void {
       description:
         "Updates the post-level (not per-translation) fields: categories, tags, related " +
         "posts, images, author, reviewer. Arrays REPLACE the existing set — pass the full " +
-        "list, or an empty array to clear. Does not change publish status. Requires login.",
+        "list, or an empty array to clear. reviewer_id: null removes the reviewer; the " +
+        "reviewer is never the author (refused, also when the new author is the current " +
+        "reviewer). Does not change publish status. Requires login.",
       inputSchema: {
         project: projectParam,
         post_id: z.number().int(),
@@ -219,13 +230,15 @@ export function registerAuthoringTools(server: McpServer): void {
         featured_image_id: z.number().int().nullable().optional(),
         banner_image_id: z.number().int().nullable().optional(),
         author_id: z.number().int().nullable().optional(),
-        reviewer_id: z.number().int().nullable().optional(),
+        reviewer_id: reviewerParam.optional(),
         allow_comments: z.boolean().optional(),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
     async ({ project, post_id, ...fields }) =>
       guard(async () => {
+        const selfReview = selfReviewProblem(fields.author_id, fields.reviewer_id);
+        if (selfReview) return fail(selfReview);
 
         await put(project, `/admin/posts/${post_id}`, fields);
         return ok({ project, post_id, updated: true });

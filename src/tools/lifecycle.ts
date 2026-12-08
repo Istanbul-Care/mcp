@@ -23,6 +23,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { registerWrite } from "./helpers.js";
+import { reviewerParam, selfReviewProblem } from "../lib/review.js";
 import { priceFromParam, priceCurrencyParam } from "./services.js";
 
 const languageId = z
@@ -174,16 +175,18 @@ export function registerLifecycleTools(server: McpServer): void {
     name: "bulk_update_posts",
     title: "Change many blog posts at once",
     description:
-      "Applies the same change to a list of posts — status, categories, or the robots flags. " +
-      "Anything per-language (title, excerpt, robots) needs language_id. The response names " +
-      "the ids that failed and why, so check it rather than assuming all of them landed.",
+      "Applies the same change to a list of posts — status, categories, author, reviewer, or " +
+      "the robots flags. Anything per-language (title, excerpt, robots) needs language_id. " +
+      "reviewer_id: null removes the reviewer from every listed post. A post whose author " +
+      "would be its own reviewer is not changed. The response names the ids that failed and " +
+      "why (failed_reasons), so check it rather than assuming all of them landed.",
     params: {
       post_ids: z.array(z.number().int()).min(1),
       status: z.enum(["draft", "published", "scheduled"]).optional(),
       scheduled_at: z.string().optional(),
       category_ids: z.array(z.number().int()).optional(),
       author_id: z.number().int().optional(),
-      reviewer_id: z.number().int().optional(),
+      reviewer_id: reviewerParam.optional(),
       robots_index: z.boolean().optional().describe("false = tell search engines not to index."),
       robots_follow: z.boolean().optional(),
       language_id: z
@@ -206,10 +209,16 @@ export function registerLifecycleTools(server: McpServer): void {
       language_id: a.language_id,
     }),
     checks: (a) =>
-      (a.robots_index !== undefined || a.robots_follow !== undefined) &&
+      selfReviewProblem(a.author_id, a.reviewer_id) ??
+      ((a.robots_index !== undefined || a.robots_follow !== undefined) &&
       a.language_id === undefined
         ? "The robots flags are per-language — pass language_id."
-        : null,
+        : null),
+    result: (r) => ({
+      updated_count: r?.updated_count,
+      failed_ids: r?.failed_ids ?? [],
+      ...(r?.failed_reasons ? { failed_reasons: r.failed_reasons } : {}),
+    }),
   });
 
   registerWrite(server, {
