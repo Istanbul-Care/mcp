@@ -29,6 +29,7 @@ import { registerLifecycleTools } from "../dist/tools/lifecycle.js";
 import { registerFaqTools } from "../dist/tools/faq.js";
 import { registerPostTools } from "../dist/tools/posts.js";
 import { registerAuthoringTools } from "../dist/tools/authoring.js";
+import { registerFooterTools } from "../dist/tools/footer.js";
 import { VOCABULARIES } from "../dist/lib/vocabularies.js";
 
 const PROJECT = "staging";
@@ -86,6 +87,7 @@ before(() => {
     registerFaqTools,
     registerPostTools,
     registerAuthoringTools,
+    registerFooterTools,
   ]) {
     register(server);
   }
@@ -2966,4 +2968,86 @@ test("the reviewer's parameter says null removes it and the author is refused", 
   }
   assert.match(definitions.get("set_post_metadata").inputSchema.reviewer_id.description, /null removes the reviewer/);
   assert.match(definitions.get("bulk_update_posts").description, /reviewer_id: null removes the reviewer/);
+});
+
+// ---- The footer's contact button (WEB #149) --------------------------------
+
+test("update_footer_translation: PUTs the language's contact button; null removes the address", async () => {
+  let r = await call("update_footer_translation", {
+    project: PROJECT,
+    footer_id: 1,
+    language_id: 2,
+    cta_button_url: "/contatti/",
+  });
+  assert.ok(!isError(r));
+  assert.equal(lastCall().method, "PUT");
+  assert.ok(lastCall().url.endsWith("/admin/footers/1/translations/2"), lastCall().url);
+  assert.deepEqual(lastBody(), { cta_button_url: "/contatti/" });
+
+  r = await call("update_footer_translation", { project: PROJECT, footer_id: 1, language_id: 2, cta_button_url: null });
+  assert.ok(!isError(r));
+  assert.deepEqual(lastBody(), { cta_button_url: null });
+
+  r = await call("update_footer_translation", { project: PROJECT, footer_id: 1, language_id: 2, cta_button_text: "Contattaci" });
+  assert.deepEqual(lastBody(), { cta_button_text: "Contattaci" });
+});
+
+test("update_footer_translation: '#' and an empty call are refused before any request", async () => {
+  let r = await call("update_footer_translation", { project: PROJECT, footer_id: 1, language_id: 2, cta_button_url: "#" });
+  assert.ok(isError(r));
+  assert.match(r.content[0].text, /goes nowhere/);
+  r = await call("update_footer_translation", { project: PROJECT, footer_id: 1, language_id: 2 });
+  assert.ok(isError(r));
+  assert.equal(calls.length, 0);
+  r = await call("create_footer_translation", { project: PROJECT, footer_id: 1, language_id: 2, cta_button_url: " # " });
+  assert.ok(isError(r));
+  assert.equal(calls.length, 0);
+});
+
+test("save_footer: a language's own contact-button address is sent; left out, the source's is copied", async () => {
+  setSession(FOOTER_PROJECT, "test-token", 60, { id: 1, email: "t@t.com", full_name: "Test", role: "admin" });
+  globalThis.fetch = routedFetch({ "/admin/languages": EN_AR_LANGUAGES, "/translations/bulk": { status: "success", message: "ok" } });
+  let r = await call("save_footer", {
+    project: FOOTER_PROJECT,
+    footer_id: 1,
+    language_code: "ar",
+    cta_button_url: "/ar/contact/",
+    sections: [],
+    replace_existing: true,
+  });
+  assert.ok(!isError(r));
+  assert.ok(lastCall().url.endsWith("/admin/footers/1/translations/bulk"));
+  assert.equal(lastBody().cta_button_url, "/ar/contact/");
+
+  r = await call("save_footer", { project: FOOTER_PROJECT, footer_id: 1, language_code: "ar", sections: [], replace_existing: true });
+  assert.ok(!("cta_button_url" in lastBody()));
+
+  calls = [];
+  r = await call("save_footer", { project: FOOTER_PROJECT, footer_id: 1, language_code: "ar", cta_button_url: "#", sections: [], replace_existing: true });
+  assert.ok(isError(r));
+  assert.equal(calls.length, 0);
+});
+
+test("footer_worklist: shows the source's contact-button address and says when it is '#'", async () => {
+  setSession(FOOTER_PROJECT, "test-token", 60, { id: 1, email: "t@t.com", full_name: "Test", role: "admin" });
+  globalThis.fetch = routedFetch({
+    "/admin/languages": EN_AR_LANGUAGES,
+    "/admin/footers/1": {
+      status: "success",
+      data: {
+        id: 1,
+        name: "Main Footer",
+        translations: [{ language: { id: 22, code: "en" }, cta_button_text: "Contact Us", cta_button_url: "#", sections: [] }],
+      },
+    },
+    "/admin/footers": {
+      status: "success",
+      data: { footers: [{ id: 1, name: "Main Footer", translations: [{ language: { id: 22, code: "en" } }] }] },
+    },
+  });
+  const r = await call("footer_worklist", { project: FOOTER_PROJECT, target_language_code: "ar", overwrite: false });
+  const out = JSON.parse(r.content[0].text);
+  assert.equal(out.footers[0].cta_button_url, "#");
+  assert.match(out.footers[0].cta_button_url_note, /goes nowhere/);
+  assert.equal(out.footers[0].fields.cta_button_text, "Contact Us");
 });

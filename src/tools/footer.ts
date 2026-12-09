@@ -5,6 +5,7 @@ import { get, post } from "../api/client.js";
 import { getProject, type ProjectId } from "../config/projects.js";
 import type { Envelope } from "../api/types.js";
 import { ok, fail, guard, projectParam, resolveLanguageIds } from "./helpers.js";
+import { footerCtaUrlProblem } from "./layout.js";
 
 interface FooterItem {
   id: number;
@@ -19,6 +20,7 @@ interface FooterSection {
 interface FooterTranslation {
   language: { id: number; code: string };
   cta_button_text?: string | null;
+  cta_button_url?: string | null;
   sections?: FooterSection[];
 }
 interface FooterDetail {
@@ -108,6 +110,12 @@ export function registerFooterTools(server: McpServer): void {
             fields: {
               ...(str(src.cta_button_text) ? { cta_button_text: str(src.cta_button_text) } : {}),
             },
+            // Not text to translate: the source's contact-button address,
+            // which save_footer copies unless given the language's own.
+            cta_button_url: str(src.cta_button_url) || null,
+            ...(footerCtaUrlProblem(src.cta_button_url)
+              ? { cta_button_url_note: "The source's address is '#', which goes nowhere: pass the language's own page as cta_button_url." }
+              : {}),
             sections: (src.sections ?? []).map((section) => ({
               source_section_id: section.id,
               ...(str(section.title) ? { title: str(section.title) } : {}),
@@ -131,7 +139,8 @@ export function registerFooterTools(server: McpServer): void {
               ? "Every footer already has this language."
               : "Translate the text values (cta_button_text, section title, item label / " +
                 "button_text), keep the same source_section_id / source_item_id keys, and pass " +
-                "them to save_footer. URLs and non-text fields are cloned from the source.",
+                "them to save_footer. URLs and non-text fields are cloned from the source; " +
+                "give save_footer cta_button_url for the language's own contact-button page.",
         });
       }),
   );
@@ -156,7 +165,9 @@ export function registerFooterTools(server: McpServer): void {
         "bulk endpoint. Pass the translated text from footer_worklist with the same " +
         "source_section_id / source_item_id keys. The backend clones the section/item " +
         "structure from the source language and applies your text; omitted text keeps the " +
-        "source value, and URLs / non-text fields are copied. Requires login.",
+        "source value, and URLs / non-text fields are copied — except the contact button's " +
+        "address when you pass cta_button_url (the language's own page; null for no button). " +
+        "Requires login.",
       inputSchema: {
         project: projectParam,
         footer_id: z.number().int(),
@@ -166,6 +177,15 @@ export function registerFooterTools(server: McpServer): void {
           .optional()
           .describe("Language to clone the structure FROM. Defaults to the brand's default."),
         cta_button_text: z.string().optional(),
+        cta_button_url: z
+          .string()
+          .max(500)
+          .nullable()
+          .optional()
+          .describe(
+            "This language's own contact-button address (e.g. /it/contatti/); left out copies " +
+              "the source language's, null leaves the button out. Not '#'.",
+          ),
         sections: z.array(sectionSchema).default([]),
         replace_existing: z
           .boolean()
@@ -180,10 +200,13 @@ export function registerFooterTools(server: McpServer): void {
       language_code,
       source_language_code,
       cta_button_text,
+      cta_button_url,
       sections,
       replace_existing,
     }) =>
       guard(async () => {
+        const urlProblem = footerCtaUrlProblem(cta_button_url);
+        if (urlProblem) return fail(urlProblem);
 
         const source = (source_language_code ?? getProject(project).defaultLanguage).toLowerCase();
         const target = language_code.toLowerCase();
@@ -201,6 +224,8 @@ export function registerFooterTools(server: McpServer): void {
             source_language_id: sourceId,
             target_language_id: targetId,
             cta_button_text,
+            // Sent only when given: left out, the backend copies the source's.
+            ...(cta_button_url !== undefined ? { cta_button_url } : {}),
             sections,
             replace_existing,
           },

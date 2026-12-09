@@ -51,6 +51,30 @@ function withPhotoSummary(
   return { ...rest, photos: { count: photos.length, slots: photos.map((p) => p.slot ?? "other") } };
 }
 
+/**
+ * Where the footer's own contact button goes in one language (WEB #149): the
+ * Default and Premium designs show it, and the site leaves it out when it has
+ * no address. A "#" goes nowhere — Luneste's ten languages all had one.
+ */
+const footerCtaUrl = z
+  .string()
+  .max(500)
+  .describe(
+    "Where the footer's contact button ('Contact Us', 'Contattaci') goes in this language: a " +
+      "page of the site (/contact/), a full address, or a link value such as contact-form " +
+      "(opens the brand's contact form; see get_link_conventions). Empty: the site shows no " +
+      "button. Not '#'.",
+  );
+
+/** Why a contact-button address cannot be saved, or null. */
+export function footerCtaUrlProblem(url: string | null | undefined): string | null {
+  return typeof url === "string" && /^\s*#+\s*$/.test(url)
+    ? "'#' goes nowhere, so the site shows no button for it: pass the page the button should " +
+        "open (e.g. /contact/, or contact-form for the brand's form), or null to leave the " +
+        "button out."
+    : null;
+}
+
 /** What a footer section is (get_vocabularies footer_section_group). */
 const footerGroup = z
   .string()
@@ -231,11 +255,8 @@ export function registerLayoutTools(server: McpServer): void {
     params: {
       footer_id: z.number().int(),
       language_id: languageId,
-      cta_button_text: z.string().optional(),
-      cta_button_url: z
-        .string()
-        .optional()
-        .describe("Runs through the link dispatcher — see get_link_conventions."),
+      cta_button_text: z.string().optional().describe("The footer's contact button's words."),
+      cta_button_url: footerCtaUrl.optional(),
     },
     method: "post",
     path: (a) => `/admin/footers/${a.footer_id}/translations`,
@@ -244,6 +265,36 @@ export function registerLayoutTools(server: McpServer): void {
       cta_button_text: a.cta_button_text,
       cta_button_url: a.cta_button_url,
     }),
+    checks: (a) => footerCtaUrlProblem(a.cta_button_url),
+    echo: ["footer_id", "language_id"],
+  });
+
+  registerWrite(server, {
+    name: "update_footer_translation",
+    title: "Change a footer's contact button in one language",
+    description:
+      "Changes the footer's own contact button in ONE language — its words and where it " +
+      "goes — and nothing else; the other languages keep theirs. The Default and Premium " +
+      "footer designs show it (the v8 footer's button is the 'cta' section's item instead). " +
+      "cta_button_url null or '' removes the address, and the site then shows no button; " +
+      "left out keeps it. list_footers / get_component(component: 'footer') show each " +
+      "language's current text and address.",
+    params: {
+      footer_id: z.number().int(),
+      language_id: languageId,
+      cta_button_text: z.string().max(255).optional().describe("The button's words."),
+      cta_button_url: footerCtaUrl.nullable().optional(),
+    },
+    method: "put",
+    path: (a) => `/admin/footers/${a.footer_id}/translations/${a.language_id}`,
+    body: (a) => ({
+      cta_button_text: a.cta_button_text,
+      cta_button_url: a.cta_button_url,
+    }),
+    checks: (a) =>
+      a.cta_button_text === undefined && a.cta_button_url === undefined
+        ? "Pass cta_button_text and/or cta_button_url."
+        : footerCtaUrlProblem(a.cta_button_url),
     echo: ["footer_id", "language_id"],
   });
 
