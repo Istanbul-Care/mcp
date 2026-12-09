@@ -24,7 +24,9 @@ slug or an internal URL by hand — call generate_slug and resolve_internal_link
    - structure: exactly one <h1>, then <h2>/<h3> sections.
    - create_post_draft({project, language_id, title, slug, excerpt, content,
      focus_keyword, meta_title, meta_description, category_ids, tag_ids}).
-     Always a draft; author byline defaults to the logged-in account.
+     Always a draft; author byline defaults to the logged-in account, unless
+     that is a panel (admin) account: then pass author_id, the person who
+     wrote it — the site never shows an admin account as author.
 6. Audit + fix: seo_audit_post until publish_ready:true; audit_post for slug +
    links; fix a slug with update_post_translation, links with fix_post_links
    (dry_run:true first, then dry_run:false).

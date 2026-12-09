@@ -2876,7 +2876,18 @@ test("set_post_metadata: the author as reviewer is refused before any request", 
   assert.equal(calls.length, 0);
 });
 
+/** Run `body` signed in on PROJECT as `user`, then as the test admin again. */
+async function signedInAs(user, body) {
+  setSession(PROJECT, "test-token", 60, { email: "t@t.com", ...user });
+  try {
+    await body();
+  } finally {
+    setSession(PROJECT, "test-token", 60, { id: 1, email: "t@t.com", full_name: "Test", role: "admin" });
+  }
+}
+
 test("create_post_draft: the reviewer may not be the author, who defaults to the logged-in account", async () => {
+  await signedInAs({ id: 1, full_name: "Dr. Test", role: "editor" }, async () => {
   const draft = {
     project: PROJECT,
     language_id: 22,
@@ -2902,6 +2913,7 @@ test("create_post_draft: the reviewer may not be the author, who defaults to the
   assert.ok(!isError(r));
   assert.equal(lastBody().author_id, 28);
   assert.equal(lastBody().reviewer_id, 21);
+  });
 });
 
 test("bulk_update_posts: reviewer_id null is sent; the author as reviewer is refused", async () => {
@@ -3050,4 +3062,65 @@ test("footer_worklist: shows the source's contact-button address and says when i
   assert.equal(out.footers[0].cta_button_url, "#");
   assert.match(out.footers[0].cta_button_url_note, /goes nowhere/);
   assert.equal(out.footers[0].fields.cta_button_text, "Contact Us");
+});
+
+// ---- A post's author (WEB #153) --------------------------------------------
+
+const DRAFT = {
+  project: PROJECT,
+  language_id: 22,
+  title: "Apron belly",
+  slug: "apron-belly",
+  excerpt: "x",
+  content: "<p>x</p>",
+  robots_index: true,
+  robots_follow: true,
+  allow_comments: true,
+};
+
+test("set_post_metadata / bulk_update_posts: author_id null removes the author, left out keeps it", async () => {
+  let r = await call("set_post_metadata", { project: PROJECT, post_id: 1, author_id: null });
+  assert.ok(!isError(r));
+  assert.deepEqual(lastBody(), { author_id: null });
+
+  r = await call("bulk_update_posts", { project: PROJECT, post_ids: [1, 2, 3, 4], author_id: null });
+  assert.ok(!isError(r));
+  assert.deepEqual(lastBody(), { post_ids: [1, 2, 3, 4], author_id: null });
+
+  r = await call("bulk_update_posts", { project: PROJECT, post_ids: [1], status: "published" });
+  assert.ok(!("author_id" in lastBody()));
+});
+
+test("create_post_draft: signed in with an admin account, the draft gets no author by default", async () => {
+  // The suite's session is an admin (System Administrator on Luneste).
+  const r = await call("create_post_draft", DRAFT);
+  assert.ok(!isError(r));
+  assert.ok(!("author_id" in lastBody()));
+  const out = JSON.parse(r.content[0].text);
+  assert.equal(out.author_id, null);
+  assert.match(out.author_note, /never shows as an author/);
+});
+
+test("create_post_draft: a person's account is the default author; null means none; an id is kept", async () => {
+  await signedInAs({ id: 28, full_name: "Tuğba Kuşbey", role: "editor" }, async () => {
+    let r = await call("create_post_draft", DRAFT);
+    assert.equal(lastBody().author_id, 28);
+    assert.ok(!("author_note" in JSON.parse(r.content[0].text)));
+
+    r = await call("create_post_draft", { ...DRAFT, author_id: null });
+    assert.ok(!("author_id" in lastBody()));
+    assert.ok(!("author_note" in JSON.parse(r.content[0].text)));
+
+    await call("create_post_draft", { ...DRAFT, author_id: 21 });
+    assert.equal(lastBody().author_id, 21);
+  });
+});
+
+test("the author's parameter says null removes it", () => {
+  for (const tool of ["set_post_metadata", "bulk_update_posts", "create_post_draft"]) {
+    const param = definitions.get(tool).inputSchema.author_id;
+    assert.ok(param.safeParse(null).success, tool);
+  }
+  assert.match(definitions.get("set_post_metadata").inputSchema.author_id.description, /null removes the author/);
+  assert.match(definitions.get("bulk_update_posts").description, /author_id: null removes the author/);
 });

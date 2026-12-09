@@ -6,6 +6,7 @@ import type { Envelope, PostDetail, SeoAuditData } from "../api/types.js";
 import { getSession } from "../auth/session.js";
 import { coerceSlug } from "../lib/slug.js";
 import { reviewerParam, selfReviewProblem } from "../lib/review.js";
+import { authorParam, isPanelAccount, NO_DEFAULT_AUTHOR_NOTE } from "../lib/author.js";
 import { ok, fail, guard, projectParam } from "./helpers.js";
 
 const BLOCKING_CHECKS = new Set([
@@ -64,14 +65,14 @@ export function registerAuthoringTools(server: McpServer): void {
         banner_image_id: z.number().int().optional(),
         category_ids: z.array(z.number().int()).optional(),
         tag_ids: z.array(z.number().int()).optional(),
-        author_id: z
-          .number()
-          .int()
+        author_id: authorParam
           .optional()
           .describe(
             "Public byline (the author shown on the site — separate from the record's " +
-              "creator). Defaults to the logged-in account when omitted, so posts are not " +
-              "attributed to 'unknown'. Pass a different user id to credit someone else.",
+              "creator): the person who wrote the post. Left out, the logged-in account — " +
+              "unless that is a panel account (admin, site_admin, a bot), which the site never " +
+              "shows as author: then the post has no author. null: no author (the site names " +
+              "the brand in the structured data). Pass a user id to credit someone else.",
           ),
         reviewer_id: reviewerParam
           .optional()
@@ -87,7 +88,11 @@ export function registerAuthoringTools(server: McpServer): void {
     async ({ project, language_id, featured_image_id, banner_image_id, category_ids, tag_ids, author_id, reviewer_id, allow_comments, ...translation }) =>
       guard(async () => {
 
-        const resolvedAuthorId = author_id ?? getSession(project)?.user.id;
+        // Left out: the logged-in person — never a panel account (WEB #153).
+        const me = getSession(project)?.user;
+        const noDefault = author_id === undefined && !!me && isPanelAccount(me);
+        const resolvedAuthorId =
+          author_id === undefined ? (noDefault ? undefined : me?.id) : (author_id ?? undefined);
         const selfReview = selfReviewProblem(resolvedAuthorId, reviewer_id);
         if (selfReview) return fail(selfReview);
 
@@ -112,6 +117,8 @@ export function registerAuthoringTools(server: McpServer): void {
           created: true,
           post_id: created.id,
           status: created.status,
+          author_id: resolvedAuthorId ?? null,
+          ...(noDefault ? { author_note: NO_DEFAULT_AUTHOR_NOTE } : {}),
           ...(slugCorrected ? { slug_corrected_to: cleanSlug } : {}),
           next_steps: [
             "Add other languages: add_translation or auto_translate",
@@ -215,9 +222,10 @@ export function registerAuthoringTools(server: McpServer): void {
       description:
         "Updates the post-level (not per-translation) fields: categories, tags, related " +
         "posts, images, author, reviewer. Arrays REPLACE the existing set — pass the full " +
-        "list, or an empty array to clear. reviewer_id: null removes the reviewer; the " +
-        "reviewer is never the author (refused, also when the new author is the current " +
-        "reviewer). Does not change publish status. Requires login.",
+        "list, or an empty array to clear. author_id: null removes the author (the site then " +
+        "shows none); reviewer_id: null removes the reviewer; the reviewer is never the " +
+        "author (refused, also when the new author is the current reviewer). Does not change " +
+        "publish status. Requires login.",
       inputSchema: {
         project: projectParam,
         post_id: z.number().int(),
@@ -229,7 +237,7 @@ export function registerAuthoringTools(server: McpServer): void {
           .describe("Ordered; replaces the current related-post list."),
         featured_image_id: z.number().int().nullable().optional(),
         banner_image_id: z.number().int().nullable().optional(),
-        author_id: z.number().int().nullable().optional(),
+        author_id: authorParam.optional(),
         reviewer_id: reviewerParam.optional(),
         allow_comments: z.boolean().optional(),
       },

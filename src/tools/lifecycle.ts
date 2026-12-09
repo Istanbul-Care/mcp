@@ -24,6 +24,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { registerWrite } from "./helpers.js";
 import { reviewerParam, selfReviewProblem } from "../lib/review.js";
+import { authorParam } from "../lib/author.js";
 import { priceFromParam, priceCurrencyParam } from "./services.js";
 
 const languageId = z
@@ -177,7 +178,8 @@ export function registerLifecycleTools(server: McpServer): void {
     description:
       "Applies the same change to a list of posts — status, categories, author, reviewer, or " +
       "the robots flags. Anything per-language (title, excerpt, robots) needs language_id. " +
-      "reviewer_id: null removes the reviewer from every listed post. A post whose author " +
+      "author_id: null removes the author and reviewer_id: null removes the reviewer from " +
+      "every listed post (left out keeps them). A post whose author " +
       "would be its own reviewer is not changed. The response names the ids that failed and " +
       "why (failed_reasons), so check it rather than assuming all of them landed.",
     params: {
@@ -185,7 +187,7 @@ export function registerLifecycleTools(server: McpServer): void {
       status: z.enum(["draft", "published", "scheduled"]).optional(),
       scheduled_at: z.string().optional(),
       category_ids: z.array(z.number().int()).optional(),
-      author_id: z.number().int().optional(),
+      author_id: authorParam.optional(),
       reviewer_id: reviewerParam.optional(),
       robots_index: z.boolean().optional().describe("false = tell search engines not to index."),
       robots_follow: z.boolean().optional(),
