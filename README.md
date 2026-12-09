@@ -137,7 +137,7 @@ agent is doing the writing.
 | `update_service` / `publish_service` / `unpublish_service` | ✓ | What posts already had, for services; `create_service` / `update_service` also set the card price (`price_from` in whole units, `price_currency` ISO 4217 — empty is EUR; on update null clears), which `get_service` / `list_services` show and the services section style 4 prints as "from 1,450 €" |
 | `bulk_update_posts` / `bulk_update_pages` / `bulk_update_services` | ✓ | Status and robots flags across a list of ids (posts: also author and reviewer — `author_id: null` / `reviewer_id: null` removes it; failed ids come back with the reason) |
 | `relink_redirected_links` / `get_relink_job` | ✓ | Every stored link to an address that has a redirect → the address the redirect ends at (posts, pages, cards, FAQs, menus, footers, buttons, canonicals); dry run by default, as a job; reports the redirects left out (to a home page, another language, another site). A redirect saved with `create_redirect` / `update_redirect` relinks its own old address by itself |
-| `bulk_search_content` / `bulk_replace_content` / `get_bulk_job` / `get_bulk_job_registry` | ✓ | Find or replace plain text across all of a brand's content (dry run by default; slugs never rewritten; the pages re-bake after a real replace) |
+| `bulk_search_content` / `bulk_replace_content` / `get_bulk_job` / `get_bulk_job_registry` | ✓ | Find or replace plain text across all of a brand's content (dry run by default; slugs never rewritten; a real replace refreshes what each changed record shows, as its panel save does — `refreshed` counts them by kind) |
 
 `✓` needs login.
 

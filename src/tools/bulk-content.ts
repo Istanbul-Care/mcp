@@ -108,7 +108,13 @@ interface BulkJob {
   kind: string;
   status: string;
   progress?: { total: number; done: number; current?: string | null };
-  summary?: { per_entity?: Record<string, unknown>; matched_rows?: number; matched_occurrences?: number } | null;
+  summary?: {
+    per_entity?: Record<string, unknown>;
+    matched_rows?: number;
+    matched_occurrences?: number;
+    /** A written replace: the records whose pages were refreshed, by kind (WEB #155). */
+    refreshed?: Record<string, number> | null;
+  } | null;
   matches?: BulkMatch[] | null;
   error?: string | null;
 }
@@ -143,6 +149,7 @@ function bulkReport(job: BulkJob | null, jobId: number, maxMatches: number) {
     matched_rows: job.summary?.matched_rows,
     matched_occurrences: job.summary?.matched_occurrences,
     per_entity: job.summary?.per_entity,
+    ...(job.summary && "refreshed" in job.summary ? { refreshed: job.summary.refreshed } : {}),
     matches: (job.matches ?? []).slice(0, maxMatches).map(shortMatch),
     error: job.error ?? undefined,
     note:
@@ -269,9 +276,12 @@ export function registerBulkContentTools(server: McpServer): void {
         "Plain text, applied wherever it appears — so make each find specific: for a link, " +
         "include the quote, href=\"/es/old-page/\" → href=\"/es/new-page/\", or '/es/old/' " +
         "would also change '/es/old/more/'. dry_run (the default) only shows what would change " +
-        "(before/after around each change); run again with dry_run false to write — the " +
-        "pages re-bake by themselves. Slugs are never rewritten. Runs as a job. Requires login " +
-        "(admin or site_admin).",
+        "(before/after around each change); run again with dry_run false to write. A write " +
+        "refreshes what each changed record shows, as saving it in the panel does — the " +
+        "changed posts and pages, the pages showing a changed card, slide or menu — so the " +
+        "site gets the change as it gets a save, without saving the records again; the " +
+        "answer's 'refreshed' counts them by kind. Slugs are never rewritten. Runs as a job. " +
+        "Requires login (admin or site_admin).",
       inputSchema: {
         project: projectParam,
         rules: z
