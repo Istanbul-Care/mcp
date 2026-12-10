@@ -71,6 +71,8 @@ export interface PostBase<T extends PostTranslationListItem> {
   author_name?: string | null;
   reviewer_id?: number | null;
   reviewer_name?: string | null;
+  /** When the reviewer's review was recorded (WEB #115); null: none yet. */
+  reviewed_at?: string | null;
   status: string;
   published_at?: string | null;
   scheduled_at?: string | null;

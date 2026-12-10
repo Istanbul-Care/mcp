@@ -96,7 +96,8 @@ agent is doing the writing.
 | `get_post` | ✓ | One post in full, all translations |
 | `seo_audit_post` | ✓ | The backend's SEO checks, split into blocking vs advisory |
 | `create_post_draft` / `update_post_translation` / `add_translation` / `set_post_metadata` | ✓ | Author a post (draft-first); `author_id: null` removes the author (the site then shows none), and a draft made while signed in with an admin account gets no author by default — the site never shows an admin account as author |
-| `publish_post` / `unpublish_post` | ✓ | Go live (SEO-gated) / return to draft |
+| `publish_post` / `unpublish_post` | ✓ | Go live (SEO-gated; the API also needs a physician's recorded review) / return to draft |
+| `record_post_review` / `clear_post_review` | ✓ | Record that a physician (a user marked Physician, not the author) reviewed a post — the site names the reviewer only then, and the post can only then be published or scheduled / take the record back |
 | `auto_translate` / `_status` / `_rollback` | ✓ | Machine-translate one post, service or page |
 | `translation_coverage` | ✓ | What is untranslated, across all 34 surfaces |
 | `translate_everything` / `_status` | ✓ | Brand-wide sweep, throttled |
@@ -140,6 +141,14 @@ agent is doing the writing.
 | `bulk_search_content` / `bulk_replace_content` / `get_bulk_job` / `get_bulk_job_registry` | ✓ | Find or replace plain text across all of a brand's content (dry run by default; slugs never rewritten; a real replace refreshes what each changed record shows, as its panel save does — `refreshed` counts them by kind) |
 
 `✓` needs login.
+
+**Google core updates.** From the start of a Google core update until seven
+days after it ends, bulk writes are paused: `bulk_update_posts` / `_pages` /
+`_services`, a real (not dry) `bulk_replace_content` or
+`relink_redirected_links`, and `translate_everything` answer with the update's
+name and when writes open again (the API's 423, read from Google's Search
+Status Dashboard). Single saves always go through. Each of these tools takes
+`force: true` for a fix that cannot wait.
 
 ## Turning a page's cards into its rich-text body
 

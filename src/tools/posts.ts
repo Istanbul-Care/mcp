@@ -105,7 +105,12 @@ export function registerPostTools(server: McpServer): void {
           { language_id },
         );
         const post = response.data;
-        const reviewProblem = reviewNote(post.author_id, post.reviewer_id);
+        const reviewProblem = reviewNote(
+          post.author_id,
+          post.reviewer_id,
+          post.reviewed_at,
+          post.status,
+        );
         return ok({
           project,
           id: post.id,
@@ -116,6 +121,7 @@ export function registerPostTools(server: McpServer): void {
           author_id: post.author_id ?? null,
           reviewer: post.reviewer_name,
           reviewer_id: post.reviewer_id ?? null,
+          reviewed_at: post.reviewed_at ?? null,
           ...(reviewProblem ? { review_note: reviewProblem } : {}),
           featured_image_id: post.featured_image_id,
           featured_image_url: post.featured_image_url,

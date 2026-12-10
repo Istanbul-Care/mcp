@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
-import { get, post, put } from "../api/client.js";
+import { del, get, post, put } from "../api/client.js";
 import type { Envelope, PostDetail, SeoAuditData } from "../api/types.js";
 import { getSession } from "../auth/session.js";
 import { coerceSlug } from "../lib/slug.js";
@@ -261,7 +261,9 @@ export function registerAuthoringTools(server: McpServer): void {
         "Takes a draft live. Before flipping status it runs the SEO audit and REFUSES if any " +
         "blocking check fails, so a thin or broken post cannot reach the public site. Pass " +
         "force:true to publish anyway (records why in the response). To schedule instead of " +
-        "publishing now, pass scheduled_at as an ISO timestamp. Requires login.",
+        "publishing now, pass scheduled_at as an ISO timestamp. The API also refuses a post " +
+        "without a physician's recorded review (WEB #116) — force does not lift that: record " +
+        "it first with record_post_review. Requires login.",
       inputSchema: {
         project: projectParam,
         post_id: z.number().int(),
@@ -326,6 +328,88 @@ export function registerAuthoringTools(server: McpServer): void {
           scheduled_at: scheduled_at ?? null,
           seo_gate: auditSummary,
           forced: force,
+        });
+      }),
+  );
+
+  server.registerTool(
+    "record_post_review",
+    {
+      title: "Record a physician's review of a post",
+      description:
+        "Records that a physician reviewed the post (WEB #115, #116): from then on the site " +
+        "names them as the post's reviewer (the \"reviewed by\" line, reviewedBy and " +
+        "lastReviewed = this date), and the post may be published or scheduled — it cannot " +
+        "be without one. The reviewer must be a panel user marked Physician and not the " +
+        "post's author; reviewer_id left out uses the post's own reviewer. Record a review " +
+        "only once the physician has actually reviewed the post. Requires login.",
+      inputSchema: {
+        project: projectParam,
+        post_id: z.number().int(),
+        reviewer_id: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe("The physician who reviewed it; left out, the post's own reviewer."),
+        reviewed_at: z
+          .string()
+          .optional()
+          .describe("When they reviewed it (ISO 8601); left out, now. Not in the future."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
+    async ({ project, post_id, reviewer_id, reviewed_at }) =>
+      guard(async () => {
+        const body: Record<string, unknown> = {};
+        if (reviewer_id !== undefined) body.reviewer_id = reviewer_id;
+        if (reviewed_at !== undefined) body.reviewed_at = reviewed_at;
+        const response = await post<Envelope<PostDetail>>(
+          project,
+          `/admin/posts/${post_id}/review`,
+          body,
+        );
+        const saved = response.data;
+        return ok({
+          project,
+          post_id,
+          reviewer: saved.reviewer_name ?? null,
+          reviewer_id: saved.reviewer_id ?? null,
+          reviewed_at: saved.reviewed_at ?? null,
+          status: saved.status,
+          next:
+            saved.status === "draft"
+              ? "The post can now be published or scheduled: publish_post."
+              : "The site shows the reviewer once the post's pages refresh.",
+        });
+      }),
+  );
+
+  server.registerTool(
+    "clear_post_review",
+    {
+      title: "Take back a post's recorded review",
+      description:
+        "Removes a post's recorded review (WEB #115): the reviewer stays named, but the site " +
+        "shows no reviewer, reviewedBy or lastReviewed for it until a review is recorded " +
+        "again. A live post stays live. Requires login.",
+      inputSchema: {
+        project: projectParam,
+        post_id: z.number().int(),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
+    async ({ project, post_id }) =>
+      guard(async () => {
+        const response = await del<Envelope<PostDetail>>(
+          project,
+          `/admin/posts/${post_id}/review`,
+        );
+        return ok({
+          project,
+          post_id,
+          reviewer_id: response.data.reviewer_id ?? null,
+          reviewed_at: response.data.reviewed_at ?? null,
         });
       }),
   );

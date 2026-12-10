@@ -19,6 +19,7 @@ import { get, post, put, ApiError } from "../api/client.js";
 import { getProject, type ProjectId } from "../config/projects.js";
 import { slugify } from "../lib/slug.js";
 import { resolveInternalLink } from "../lib/links.js";
+import { coreUpdateLock, forceParam } from "../lib/core-update.js";
 import {
   SURFACES,
   SURFACE_TYPES,
@@ -526,8 +527,13 @@ export function registerTranslateTools(server: McpServer): void {
         "Sweeps every translatable surface of a brand — posts, services, pages, taxonomy, " +
         "heroes, sliders, packages, price comparisons, processes, promotional landings, " +
         "before/afters, forms, menus, footers, global settings — and reports, per content " +
-        "type, how many rows are missing each language. Read-only; this is the tool to run " +
-        "before and after a sweep. Slow (it pages through ~30 endpoints). Requires login.",
+        "type, how many rows are missing each language. For posts it also counts the " +
+        "translations that are BEHIND: the default language's text (title, excerpt, body) " +
+        "changed after theirs did — 'behind' per language, with ids under include_items. " +
+        "Nothing redoes those by itself: re-translate a post with auto_translate " +
+        "(overwrite: true, its behind languages) or fix it with save_translations. Read-only; " +
+        "this is the tool to run before and after a sweep. Slow (it pages through ~30 " +
+        "endpoints). Requires login.",
       inputSchema: {
         project: projectParam,
         source_language_code: z
@@ -581,12 +587,16 @@ export function registerTranslateTools(server: McpServer): void {
 
           const coverage = measureCoverage(surface, rows, source, targets);
           const missingCounts: Record<string, number> = {};
+          const behindCounts: Record<string, number> = {};
           for (const target of targets) {
             const rowsMissing = coverage.missing[target] ?? [];
             missingCounts[target] = rowsMissing.length;
             totals[target] = (totals[target] ?? 0) + rowsMissing.length;
+            const rowsBehind = coverage.behind[target] ?? [];
+            if (rowsBehind.length > 0) behindCounts[target] = rowsBehind.length;
           }
           if (coverage.total === 0) continue;
+          const anyBehind = Object.keys(behindCounts).length > 0;
 
           report.push({
             type: surface.type,
@@ -594,6 +604,7 @@ export function registerTranslateTools(server: McpServer): void {
             translated_by: surface.llm ? "backend LLM" : "agent",
             rows: coverage.total,
             missing: missingCounts,
+            ...(anyBehind ? { behind: behindCounts } : {}),
             no_source_row: coverage.unsourced.length,
             ...(include_items
               ? {
@@ -607,6 +618,19 @@ export function registerTranslateTools(server: McpServer): void {
                       })),
                     ]),
                   ),
+                  ...(anyBehind
+                    ? {
+                        behind_items: Object.fromEntries(
+                          Object.keys(behindCounts).map((target) => [
+                            target,
+                            (coverage.behind[target] ?? []).map((row) => ({
+                              id: row.id,
+                              label: row.label,
+                            })),
+                          ]),
+                        ),
+                      }
+                    : {}),
                 }
               : {}),
           });
@@ -724,7 +748,8 @@ export function registerTranslateTools(server: McpServer): void {
         "these in-process with no queue of its own, so they must be throttled from here. " +
         "Returns a batch id; poll translate_everything_status, which also starts the next " +
         "ones as slots free up. Content types with no machine-translation endpoint are " +
-        "reported, not started — use translation_worklist for those. Requires login.",
+        "reported, not started — use translation_worklist for those. Does not start while a " +
+        "Google core update rolls out (see force); a dry run does. Requires login.",
       inputSchema: {
         project: projectParam,
         target_language_codes: z
@@ -765,6 +790,7 @@ export function registerTranslateTools(server: McpServer): void {
           .boolean()
           .default(false)
           .describe("Report what would be queued without starting anything."),
+        force: forceParam,
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
@@ -777,9 +803,17 @@ export function registerTranslateTools(server: McpServer): void {
       concurrency,
       max_items,
       dry_run,
+      force,
     }) =>
       guard(async () => {
-        if (!dry_run) {
+        if (!dry_run && !force) {
+          const lock = await coreUpdateLock(project);
+          if (lock) {
+            return fail(
+              lock.message ??
+                `Bulk writes are paused while Google's ${lock.update ?? "core update"} rolls out.`,
+            );
+          }
         }
 
         const source = (source_language_code ?? getProject(project).defaultLanguage).toLowerCase();

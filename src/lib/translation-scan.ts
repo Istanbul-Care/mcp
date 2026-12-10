@@ -255,6 +255,11 @@ export interface SurfaceCoverage {
   total: number;
   /** Rows lacking the language, keyed by language code. */
   missing: Record<string, SurfaceRow[]>;
+  /**
+   * Posts whose translation in that language is older than the default
+   * language's text (the API's need_update, WEB #121), keyed by language code.
+   */
+  behind: Record<string, SurfaceRow[]>;
   /** Rows with no source-language row at all — nothing to translate from. */
   unsourced: SurfaceRow[];
 }
@@ -266,7 +271,12 @@ export function measureCoverage(
   targets: string[],
 ): SurfaceCoverage {
   const missing: Record<string, SurfaceRow[]> = {};
+  const behind: Record<string, SurfaceRow[]> = {};
   const unsourced: SurfaceRow[] = [];
+  // Only posts flag a translation by the text's own dates (WEB #121); the
+  // other surfaces' need_update still follows revision numbers, which every
+  // save bumps, so it says nothing about the text.
+  const readsBehind = surface.type === "post";
 
   for (const row of rows) {
     if (!findTranslation(row, sourceLanguage)) {
@@ -274,8 +284,12 @@ export function measureCoverage(
       continue;
     }
     for (const target of targets) {
-      if (findTranslation(row, target)) continue;
-      (missing[target] ??= []).push(row);
+      const translation = findTranslation(row, target);
+      if (!translation) {
+        (missing[target] ??= []).push(row);
+      } else if (readsBehind && translation.values.need_update === true) {
+        (behind[target] ??= []).push(row);
+      }
     }
   }
 
@@ -285,6 +299,7 @@ export function measureCoverage(
     llm: surface.llm !== null,
     total: rows.length,
     missing,
+    behind,
     unsourced,
   };
 }

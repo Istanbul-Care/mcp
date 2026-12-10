@@ -3,6 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { get, post } from "../api/client.js";
 import type { ProjectId } from "../config/projects.js";
+import { forceParam, forcedPath } from "../lib/core-update.js";
 import { ok, guard, projectParam } from "./helpers.js";
 
 /**
@@ -187,6 +188,7 @@ export function registerBulkContentTools(server: McpServer): void {
         "'external', 'loop'. Run it again with dry_run false to write; the pages re-bake by " +
         "themselves. A redirect saved with create_redirect / update_redirect relinks its own " +
         "old address automatically, so this is for redirects saved earlier. Runs as a job. " +
+        "Writing is paused while a Google core update rolls out (see force); a dry run is not. " +
         "Requires login (admin or site_admin).",
       inputSchema: {
         project: projectParam,
@@ -195,13 +197,15 @@ export function registerBulkContentTools(server: McpServer): void {
           .boolean()
           .default(false)
           .describe("Also point links at a home page when that is where the redirect ends."),
+        force: forceParam,
         wait_seconds: waitParam,
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
-    async ({ project, dry_run, include_home_targets, wait_seconds }) =>
+    async ({ project, dry_run, include_home_targets, force, wait_seconds }) =>
       guard(async () => {
-        const started = await post<{ job_id: number }>(project, "/admin/redirects/relink", {
+        const path = forcedPath("/admin/redirects/relink", force);
+        const started = await post<{ job_id: number }>(project, path, {
           dry_run: dry_run ?? true,
           include_home_targets: include_home_targets ?? false,
         });
@@ -281,6 +285,7 @@ export function registerBulkContentTools(server: McpServer): void {
         "changed posts and pages, the pages showing a changed card, slide or menu — so the " +
         "site gets the change as it gets a save, without saving the records again; the " +
         "answer's 'refreshed' counts them by kind. Slugs are never rewritten. Runs as a job. " +
+        "Writing is paused while a Google core update rolls out (see force); a dry run is not. " +
         "Requires login (admin or site_admin).",
       inputSchema: {
         project: projectParam,
@@ -298,13 +303,15 @@ export function registerBulkContentTools(server: McpServer): void {
         fields: fieldsParam,
         dry_run: z.boolean().default(true).describe("Only show (default). false = write."),
         max_matches: z.number().int().min(1).max(500).default(100).describe("Changes to list in the answer."),
+        force: forceParam,
         wait_seconds: waitParam,
       },
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     },
-    async ({ project, rules, entities, fields, dry_run, max_matches, wait_seconds }) =>
+    async ({ project, rules, entities, fields, dry_run, max_matches, force, wait_seconds }) =>
       guard(async () => {
-        const started = await post<{ job_id: number }>(project, "/admin/content/bulk-replace", {
+        const path = forcedPath("/admin/content/bulk-replace", force);
+        const started = await post<{ job_id: number }>(project, path, {
           rules: rules.map((r) => ({ ...r, case_sensitive: r.case_sensitive ?? false })),
           entities,
           fields,

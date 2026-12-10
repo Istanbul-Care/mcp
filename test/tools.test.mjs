@@ -2971,6 +2971,43 @@ test("get_post: names author and reviewer ids, and says when they are one person
   out = JSON.parse((await call("get_post", { project: PROJECT, post_id: 4852 })).content[0].text);
   assert.equal(out.reviewer_id, null);
   assert.ok(!("review_note" in out));
+
+  // A named reviewer without a recorded review (WEB #115), then with one.
+  globalThis.fetch = routedFetch({ "/admin/posts/4852": post(21, 28) });
+  out = JSON.parse((await call("get_post", { project: PROJECT, post_id: 4852 })).content[0].text);
+  assert.equal(out.reviewed_at, null);
+  assert.match(out.review_note, /not recorded/);
+  const reviewed = post(21, 28);
+  reviewed.data.reviewed_at = "2026-12-09T10:00:00Z";
+  globalThis.fetch = routedFetch({ "/admin/posts/4852": reviewed });
+  out = JSON.parse((await call("get_post", { project: PROJECT, post_id: 4852 })).content[0].text);
+  assert.equal(out.reviewed_at, "2026-12-09T10:00:00Z");
+  assert.ok(!("review_note" in out));
+});
+
+test("record_post_review posts the physician and date; clear_post_review deletes", async () => {
+  const seen = [];
+  globalThis.fetch = async (url, init = {}) => {
+    seen.push({ url: String(url), method: init.method ?? "GET", body: init.body ? JSON.parse(init.body) : null });
+    return new Response(
+      JSON.stringify({
+        status: "success",
+        data: { id: 4852, status: "draft", reviewer_id: 28, reviewer_name: "Dr. Tuğba", reviewed_at: "2026-12-09T10:00:00Z", translations: [] },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  };
+  let out = JSON.parse(
+    (await call("record_post_review", { project: PROJECT, post_id: 4852, reviewer_id: 28 })).content[0].text,
+  );
+  assert.equal(seen.at(-1).method, "POST");
+  assert.match(seen.at(-1).url, /\/admin\/posts\/4852\/review$/);
+  assert.deepEqual(seen.at(-1).body, { reviewer_id: 28 });
+  assert.equal(out.reviewed_at, "2026-12-09T10:00:00Z");
+  assert.match(out.next, /publish_post/);
+  out = JSON.parse((await call("clear_post_review", { project: PROJECT, post_id: 4852 })).content[0].text);
+  assert.equal(seen.at(-1).method, "DELETE");
+  assert.match(seen.at(-1).url, /\/admin\/posts\/4852\/review$/);
 });
 
 test("the reviewer's parameter says null removes it and the author is refused", () => {
@@ -3147,4 +3184,80 @@ test("bulk_replace_content: the answer counts the records whose pages were refre
   const out = JSON.parse(r.content[0].text);
   assert.deepEqual(out.refreshed, { post: 2, card: 1 });
   assert.match(definitions.get("bulk_replace_content").description, /as saving it in the panel does/);
+});
+
+// ---- bulk writes wait while a Google core update rolls out (WEB #118) -----
+
+const CORE_UPDATE_LOCK = {
+  status: "success",
+  data: {
+    locked: true,
+    update: "December 2026 core update",
+    began: "2026-11-24T15:02:00+00:00",
+    ended: null,
+    locked_until: null,
+    message:
+      "Bulk writes are paused: Google's December 2026 core update is rolling out (since 24.11.2026).",
+  },
+};
+
+test("bulk tools: force adds ?force=true, left out sends none", async () => {
+  await call("bulk_update_posts", { project: PROJECT, post_ids: [1], status: "draft" });
+  assert.ok(lastCall().url.endsWith("/admin/posts/bulk-update"));
+  await call("bulk_update_posts", { project: PROJECT, post_ids: [1], status: "draft", force: true });
+  assert.ok(lastCall().url.endsWith("/admin/posts/bulk-update?force=true"));
+  await call("bulk_update_pages", { project: PROJECT, page_ids: [1], robots_index: false, language_id: 22, force: true });
+  assert.ok(lastCall().url.endsWith("/admin/pages/bulk-update?force=true"));
+  await call("bulk_update_services", { project: PROJECT, service_ids: [1], status: "draft", force: true });
+  assert.ok(lastCall().url.endsWith("/admin/services/bulk-update?force=true"));
+
+  globalThis.fetch = routedFetch({ "/admin/content/bulk-replace": { job_id: 9 }, "/admin/redirects/relink": { job_id: 4 } });
+  await call("bulk_replace_content", {
+    project: PROJECT,
+    rules: [{ find: "a", replace: "b" }],
+    dry_run: false,
+    force: true,
+    wait_seconds: 0,
+  });
+  assert.ok(calls.some((c) => c.url.endsWith("/admin/content/bulk-replace?force=true")));
+  await call("relink_redirected_links", { project: PROJECT, dry_run: false, force: true, wait_seconds: 0 });
+  assert.ok(calls.some((c) => c.url.endsWith("/admin/redirects/relink?force=true")));
+  for (const tool of ["bulk_update_posts", "bulk_update_pages", "bulk_update_services", "bulk_replace_content", "relink_redirected_links", "translate_everything"]) {
+    assert.match(definitions.get(tool).description, /core update/, tool);
+  }
+});
+
+test("bulk tools: the API's 423 during a core update reaches the agent", async () => {
+  globalThis.fetch = async (url, opts = {}) => {
+    calls.push({ url: String(url), method: opts.method });
+    return new Response(JSON.stringify({ detail: CORE_UPDATE_LOCK.data.message }), {
+      status: 423,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  const r = await call("bulk_update_posts", { project: PROJECT, post_ids: [1], status: "draft" });
+  assert.ok(isError(r));
+  assert.match(r.content[0].text, /December 2026 core update/);
+});
+
+test("translate_everything: does not start while a core update locks bulk writes", async () => {
+  globalThis.fetch = routedFetch({ "/admin/core-update": CORE_UPDATE_LOCK });
+  const r = await call("translate_everything", { project: PROJECT, target_language_codes: ["ar"] });
+  assert.ok(isError(r));
+  assert.match(r.content[0].text, /December 2026 core update/);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.endsWith("/admin/core-update"));
+
+  // force skips the check; so does a dry run, which writes nothing.
+  for (const args of [{ force: true }, { dry_run: true }]) {
+    calls = [];
+    await call("translate_everything", { project: PROJECT, target_language_codes: ["ar"], ...args });
+    assert.ok(!calls.some((c) => c.url.includes("/admin/core-update")));
+  }
+});
+
+test("translate_everything: an open period (or an API without the endpoint) lets it start", async () => {
+  globalThis.fetch = routedFetch({ "/admin/core-update": { status: "success", data: { locked: false } } });
+  await call("translate_everything", { project: PROJECT, target_language_codes: ["it"], dry_run: false });
+  assert.ok(calls.some((c) => !c.url.includes("/admin/core-update")));
 });

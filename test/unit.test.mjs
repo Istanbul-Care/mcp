@@ -171,6 +171,25 @@ test("measureCoverage: counts missing, unsourced, and complete rows", () => {
   assert.equal(cov.unsourced[0].id, 3);
 });
 
+test("measureCoverage: posts whose translation is behind the source text (WEB #121)", () => {
+  const row = (id, needUpdate) => ({
+    id,
+    label: `p${id}`,
+    translations: [
+      { languageId: 22, languageCode: "en", values: { need_update: false } },
+      { languageId: 45, languageCode: "ar", values: { need_update: needUpdate } },
+    ],
+  });
+  const rows = [row(1, true), row(2, false)];
+  const cov = measureCoverage({ type: "post", label: "Blog post", llm: "posts" }, rows, "en", ["ar", "de"]);
+  assert.deepEqual(cov.behind.ar.map((r) => r.id), [1]);
+  assert.equal(cov.behind.de, undefined);
+  assert.equal(cov.missing.de.length, 2);
+  // Other surfaces' need_update follows revision numbers: not read as "behind".
+  const services = measureCoverage({ type: "service", label: "Service", llm: "services" }, rows, "en", ["ar"]);
+  assert.deepEqual(services.behind, {});
+});
+
 // --- Reserved link values -------------------------------------------------
 // The site reads certain link fields as instructions before treating them as
 // URLs. Resolving one as a path reports a working modal trigger as a dead
@@ -470,4 +489,26 @@ test("registry: campaign texts are embedded in the row, keyed by language id", (
   assert.ok(surface.fields.some((f) => f.name === "popup_title"));
   assert.ok(surface.fields.some((f) => f.name === "side_text"));
   assert.ok(!surface.fields.some((f) => f.name === "bar_text"));
+});
+
+// --- A post's recorded review (WEB #115, #116) ---
+import { reviewNote } from "../dist/lib/review.js";
+
+test("reviewNote: a named reviewer without a recorded review", () => {
+  const draft = reviewNote(28, 21, null, "draft");
+  assert.match(draft, /not recorded/);
+  assert.match(draft, /cannot be published or scheduled/);
+  assert.match(draft, /record_post_review/);
+  const live = reviewNote(28, 21, null, "published");
+  assert.match(live, /not recorded/);
+  assert.doesNotMatch(live, /cannot be published/);
+});
+
+test("reviewNote: a recorded review says nothing; the author as reviewer still does", () => {
+  assert.equal(reviewNote(28, 21, "2026-12-09T10:00:00Z", "published"), undefined);
+  assert.match(reviewNote(21, 21, "2026-12-09T10:00:00Z", "draft"), /author is also named/);
+});
+
+test("reviewNote: no reviewer on a draft points at the review it needs", () => {
+  assert.match(reviewNote(28, null, null, "draft"), /physician's review/);
 });

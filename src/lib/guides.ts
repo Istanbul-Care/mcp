@@ -33,8 +33,13 @@ slug or an internal URL by hand — call generate_slug and resolve_internal_link
 7. Translate (optional): auto_translate -> poll auto_translate_status ->
    review; auto_translate_rollback undoes a run. To fill a language across the
    whole brand at once, use translate_everything instead.
-8. Publish: publish_post (re-runs the SEO gate; refuses if a blocking check
-   fails). Pass scheduled_at to schedule. unpublish_post reverts to draft.
+8. Physician review: a post goes live only after a physician (a panel user
+   marked Physician, not the author) has reviewed it and the review is
+   recorded: record_post_review. Only then does the site name the reviewer
+   (reviewedBy, lastReviewed). Naming a reviewer alone is no review.
+9. Publish: publish_post (re-runs the SEO gate; refuses if a blocking check
+   fails, and the API refuses a post without a recorded review). Pass
+   scheduled_at to schedule. unpublish_post reverts to draft.
 
 ## Quality bar (the SEO audit's blocking checks)
 

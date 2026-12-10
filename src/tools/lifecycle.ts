@@ -25,6 +25,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerWrite } from "./helpers.js";
 import { reviewerParam, selfReviewProblem } from "../lib/review.js";
 import { authorParam } from "../lib/author.js";
+import { forceParam, forcedPath } from "../lib/core-update.js";
 import { priceFromParam, priceCurrencyParam } from "./services.js";
 
 const languageId = z
@@ -181,7 +182,8 @@ export function registerLifecycleTools(server: McpServer): void {
       "author_id: null removes the author and reviewer_id: null removes the reviewer from " +
       "every listed post (left out keeps them). A post whose author " +
       "would be its own reviewer is not changed. The response names the ids that failed and " +
-      "why (failed_reasons), so check it rather than assuming all of them landed.",
+      "why (failed_reasons), so check it rather than assuming all of them landed. Paused " +
+      "while a Google core update rolls out (see force).",
     params: {
       post_ids: z.array(z.number().int()).min(1),
       status: z.enum(["draft", "published", "scheduled"]).optional(),
@@ -196,9 +198,10 @@ export function registerLifecycleTools(server: McpServer): void {
         .int()
         .optional()
         .describe("Required with robots_index or robots_follow."),
+      force: forceParam,
     },
     method: "put",
-    path: () => "/admin/posts/bulk-update",
+    path: (a) => forcedPath("/admin/posts/bulk-update", a.force),
     body: (a) => ({
       post_ids: a.post_ids,
       status: a.status,
@@ -228,15 +231,17 @@ export function registerLifecycleTools(server: McpServer): void {
     title: "Change many pages' robots flags",
     description:
       "Sets robots_index / robots_follow on a list of pages, for one language. This is the " +
-      "gentle way to take a page out of search without taking it off the site.",
+      "gentle way to take a page out of search without taking it off the site. Paused while " +
+      "a Google core update rolls out (see force).",
     params: {
       page_ids: z.array(z.number().int()).min(1),
       robots_index: z.boolean().optional(),
       robots_follow: z.boolean().optional(),
       language_id: languageId,
+      force: forceParam,
     },
     method: "put",
-    path: () => "/admin/pages/bulk-update",
+    path: (a) => forcedPath("/admin/pages/bulk-update", a.force),
     body: (a) => ({
       page_ids: a.page_ids,
       robots_index: a.robots_index,
@@ -250,7 +255,7 @@ export function registerLifecycleTools(server: McpServer): void {
     title: "Change many services at once",
     description:
       "Applies a status change or the robots flags to a list of services. The robots flags " +
-      "are per-language.",
+      "are per-language. Paused while a Google core update rolls out (see force).",
     params: {
       service_ids: z.array(z.number().int()).min(1),
       status: z.enum(["draft", "published", "scheduled"]).optional(),
@@ -262,9 +267,10 @@ export function registerLifecycleTools(server: McpServer): void {
         .int()
         .optional()
         .describe("Required with robots_index or robots_follow."),
+      force: forceParam,
     },
     method: "put",
-    path: () => "/admin/services/bulk-update",
+    path: (a) => forcedPath("/admin/services/bulk-update", a.force),
     body: (a) => ({
       service_ids: a.service_ids,
       status: a.status,
