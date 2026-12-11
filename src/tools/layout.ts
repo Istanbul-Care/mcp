@@ -700,10 +700,12 @@ export function registerLayoutTools(server: McpServer): void {
     {
       title: "List a form's submissions",
       description:
-        "The leads a multi-step form (multi_page_form_id) or a contact form (contact_form_id) has " +
-        "collected, newest first. Use it to check a form is actually wired up before pointing " +
-        "buttons at it. A contact-form lead with photos (field_settings.photos) shows how many " +
-        "and their slots (front / top / back / other); the pictures themselves are private and " +
+        "The leads ONE multi-step form (multi_page_form_id) or ONE contact form (contact_form_id) " +
+        "has collected, newest first, as the panel lists them — no filters. Use it to check a form " +
+        "is actually wired up before pointing buttons at it. To read or count leads (every form at " +
+        "once, by channel — popup, hero, WhatsApp, calculator… — date, language, source, quality), " +
+        "use list_leads instead. A contact-form lead with photos (field_settings.photos) shows how " +
+        "many and their slots (front / top / back / other); the pictures themselves are private and " +
         "open in the panel. Requires login.",
       inputSchema: {
         project: projectParam,

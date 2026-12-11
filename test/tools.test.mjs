@@ -30,6 +30,7 @@ import { registerFaqTools } from "../dist/tools/faq.js";
 import { registerPostTools } from "../dist/tools/posts.js";
 import { registerAuthoringTools } from "../dist/tools/authoring.js";
 import { registerFooterTools } from "../dist/tools/footer.js";
+import { registerLeadTools } from "../dist/tools/leads.js";
 import { VOCABULARIES } from "../dist/lib/vocabularies.js";
 
 const PROJECT = "staging";
@@ -88,6 +89,7 @@ before(() => {
     registerPostTools,
     registerAuthoringTools,
     registerFooterTools,
+    registerLeadTools,
   ]) {
     register(server);
   }
@@ -2759,6 +2761,156 @@ test("list_form_submissions: a multi-step form's leads as before; exactly one fo
   r = await call("list_form_submissions", { project: PROJECT, multi_page_form_id: 4, contact_form_id: 3, limit: 20 });
   assert.ok(isError(r));
   assert.equal(calls.length, 0);
+});
+
+test("list_leads: every form's leads with no form id; lists joined, nothing-saying fields dropped (WEB #144)", async () => {
+  globalThis.fetch = routedFetch({
+    "/admin/leads": {
+      status: "success",
+      data: {
+        total: 41,
+        page: 2,
+        limit: 20,
+        total_pages: 3,
+        not_permitted: ["multi_step"],
+        leads: [
+          {
+            kind: "contact",
+            id: 10,
+            channel: "popup",
+            full_name: "A",
+            email: null,
+            click_ids: [],
+            extra_fields: null,
+            photos: { count: 2, slots: ["front", "top"] },
+            zapier_sent: false,
+            utm_source: "",
+          },
+        ],
+      },
+    },
+  });
+  const r = await call("list_leads", {
+    project: PROJECT,
+    channel: ["popup", "!whatsapp_redirect"],
+    language: "en, de",
+    quality: "real",
+    date_from: "2026-12-01",
+    date_to: "2026-12-07",
+    has_photos: true,
+    contact_form_id: [3, 5],
+    page_url: "/de/",
+    page: 2,
+  });
+  assert.ok(!isError(r), r.content[0].text);
+  const url = new URL(lastCall().url);
+  assert.ok(url.pathname.endsWith("/admin/leads"), url.pathname);
+  assert.equal(lastCall().method, "GET");
+  const q = Object.fromEntries(url.searchParams);
+  assert.equal(q.channel, "popup,!whatsapp_redirect");
+  assert.equal(q.language, "en,de");
+  assert.equal(q.quality, "real");
+  assert.equal(q.date_from, "2026-12-01");
+  assert.equal(q.date_to, "2026-12-07");
+  assert.equal(q.has_photos, "true");
+  assert.equal(q.contact_form_id, "3,5");
+  // The page of the list and the page address are two parameters.
+  assert.equal(q.page, "2");
+  assert.equal(q.page_url, "/de/");
+  assert.equal(q.limit, "20");
+  assert.equal(q.group_by, undefined);
+  const out = JSON.parse(r.content[0].text);
+  assert.equal(out.total, 41);
+  assert.equal(out.total_pages, 3);
+  assert.deepEqual(out.not_permitted, ["multi_step"]);
+  assert.match(out.note, /role may not read multi_step/);
+  assert.deepEqual(out.leads[0], {
+    kind: "contact",
+    id: 10,
+    channel: "popup",
+    full_name: "A",
+    photos: { count: 2, slots: ["front", "top"] },
+    zapier_sent: false,
+  });
+});
+
+test("list_leads: group_by returns counts from /admin/leads/counts with the same filters", async () => {
+  globalThis.fetch = routedFetch({
+    "/admin/leads/counts": {
+      status: "success",
+      data: {
+        group_by: ["language"],
+        total: 7,
+        groups: [
+          { language: "de", count: 4 },
+          { language: "en", count: 3 },
+        ],
+        truncated: false,
+        not_permitted: [],
+      },
+    },
+  });
+  const r = await call("list_leads", {
+    project: PROJECT,
+    group_by: ["language"],
+    channel: "popup",
+    date_from: "2026-11-30",
+    date_to: "2026-12-06",
+    click_id: "gclid",
+    limit: 50,
+  });
+  assert.ok(!isError(r), r.content[0].text);
+  const url = new URL(lastCall().url);
+  assert.ok(url.pathname.endsWith("/admin/leads/counts"), url.pathname);
+  const q = Object.fromEntries(url.searchParams);
+  assert.equal(q.group_by, "language");
+  assert.equal(q.channel, "popup");
+  assert.equal(q.click_id, "gclid");
+  assert.equal(q.limit, undefined);
+  const out = JSON.parse(r.content[0].text);
+  assert.equal(out.total, 7);
+  assert.deepEqual(out.groups, [
+    { language: "de", count: 4 },
+    { language: "en", count: 3 },
+  ]);
+  assert.equal(out.truncated, undefined);
+  assert.equal(out.not_permitted, undefined);
+});
+
+test("list_leads: a value outside a fixed set or a backwards range is refused before any call", async () => {
+  for (const args of [
+    { channel: "pop-up" },
+    { channel: ["popup", "!whatsapp"] },
+    { quality: "good" },
+    { attribution: "seo" },
+    { traffic_type: "paid" },
+    { traffic_source: "bing" },
+    { date_from: "2026-12-07", date_to: "2026-12-01" },
+  ]) {
+    calls = [];
+    const r = await call("list_leads", { project: PROJECT, ...args });
+    assert.ok(isError(r), JSON.stringify(args));
+    assert.equal(calls.length, 0, JSON.stringify(args));
+  }
+  const r = await call("list_leads", { project: PROJECT, channel: "pop-up" });
+  assert.match(r.content[0].text, /contact_form, popup, whatsapp_redirect/);
+  // seo-referral, "none" and an exclusion are fine.
+  calls = [];
+  assert.ok(!isError(await call("list_leads", { project: PROJECT, attribution: "seo-referral,none", channel: "!multi_step" })));
+  assert.equal(calls.length, 1);
+});
+
+test("list_leads: group_by takes up to three known dimensions; it is read only", () => {
+  const def = definitions.get("list_leads");
+  const groupBy = def.inputSchema.group_by;
+  assert.ok(groupBy.safeParse(["day", "channel", "language"]).success);
+  assert.ok(!groupBy.safeParse(["day", "channel", "language", "quality"]).success);
+  assert.ok(!groupBy.safeParse(["colour"]).success);
+  assert.ok(!def.inputSchema.date_from.safeParse("01.12.2026").success);
+  assert.ok(def.inputSchema.since.safeParse("2026-12-01T09:30").success);
+  assert.ok(def.inputSchema.since.safeParse("2026-12-01T06:30:00Z").success);
+  assert.equal(def.annotations.readOnlyHint, true);
+  assert.match(definitions.get("list_form_submissions").description, /list_leads/);
 });
 
 test("relink_redirected_links: POST /admin/redirects/relink, a dry run by default", async () => {
