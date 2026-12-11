@@ -100,6 +100,11 @@ export interface TranslatableSurface {
   fields: TranslatableField[];
   /** Field used to name the row in reports. */
   titleField: string;
+  /**
+   * Fields the create endpoint takes that a sweep deliberately leaves alone,
+   * each with why (scripts/check-translatable.mjs counts them as covered).
+   */
+  untranslated?: Record<string, string>;
 }
 
 const t = (name: string, maxLength?: number): TranslatableField =>
@@ -551,6 +556,13 @@ export const SURFACES: TranslatableSurface[] = [
       verbatim("youtube_id"),
       verbatim("tiktok_id"),
     ],
+    untranslated: {
+      // {place: text | ""}: copied it would carry one language's own words
+      // into another (and a sweep's PUT would overwrite that language's);
+      // left out, a new row shows the site's own texts in its language.
+      popup_features:
+        "the classic popup's own lines per language (WEB #163), set with set_popup_features",
+    },
   },
   {
     // Seasonal campaigns (Black Friday, …): the texts live inside the row and

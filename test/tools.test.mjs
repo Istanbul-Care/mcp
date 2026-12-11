@@ -3413,3 +3413,38 @@ test("translate_everything: an open period (or an API without the endpoint) lets
   await call("translate_everything", { project: PROJECT, target_language_codes: ["it"], dry_run: false });
   assert.ok(calls.some((c) => !c.url.includes("/admin/core-update")));
 });
+
+test("set_popup_features: PUTs only the places named onto the language row", async () => {
+  const r = await call("set_popup_features", {
+    project: PROJECT,
+    setting_id: 1,
+    language_id: 22,
+    card_3: "",
+    trust_line: "",
+    item_1: null,
+    item_2: undefined,
+  });
+  assert.ok(!isError(r));
+  assert.equal(lastCall().method, "PUT");
+  assert.ok(lastCall().url.endsWith("/admin/global-settings/1/translations/22"));
+  assert.deepEqual(lastBody(), { popup_features: { card_3: "", trust_line: "", item_1: null } });
+});
+
+test("set_popup_features: nothing named is refused before the request", async () => {
+  const r = await call("set_popup_features", { project: PROJECT, setting_id: 1, language_id: 22 });
+  assert.ok(isError(r));
+  assert.match(r.content[0].text, /at least one place/);
+  assert.equal(calls.length, 0);
+});
+
+test("set_popup_features: a place takes a text, \"\" or null, up to 160 characters", () => {
+  const schema = definitions.get("set_popup_features").inputSchema;
+  assert.ok(schema.card_3.safeParse("").success);
+  assert.ok(schema.card_3.safeParse(null).success);
+  assert.ok(schema.card_3.safeParse("Surgeons with 15 years' practice").success);
+  assert.ok(!schema.card_3.safeParse("x".repeat(161)).success);
+  assert.deepEqual(
+    Object.keys(schema).filter((key) => !["project", "setting_id", "language_id"].includes(key)),
+    ["item_1", "item_2", "trust_line", "cards_title", "card_1", "card_2", "card_3", "card_4"],
+  );
+});

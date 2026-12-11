@@ -116,9 +116,11 @@ for (const surface of SURFACES) {
   covered.add(key);
 
   const registryFields = new Set(surface.fields.map((field) => field.name));
+  // Taken by the endpoint, left alone by sweeps on purpose (with a reason).
+  const untranslated = new Set(Object.keys(surface.untranslated ?? {}));
   // A slug is derived, not sent by the caller, so the registry names it `slug`
   // while the spec does too — nothing special needed there.
-  const missing = found.fields.filter((name) => !registryFields.has(name));
+  const missing = found.fields.filter((name) => !registryFields.has(name) && !untranslated.has(name));
   const extra = [...registryFields].filter((name) => !found.fields.includes(name));
 
   if (missing.length > 0) {

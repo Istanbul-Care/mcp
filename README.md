@@ -126,6 +126,7 @@ agent is doing the writing.
 | `create_package_section` / `create_offer` | ✓ | Build a pricing table tier by tier (price and currency are per-language) |
 | `list_links` / `create_link` / `update_link` / `delete_link` | ✓ | The reusable CTA buttons other blocks point at |
 | `create_global_setting` / `update_global_setting` | ✓ | The brand's site-wide settings, and its Instagram / TikTok / YouTube embeds (`embed_media`, shown by a page's social media block; for the patient stories each carries `person_name` (full name), `title` (the line under it), `tag` (a chip, e.g. "Long FUE"), `country_code` (ISO alpha-2, the country chip), with `poster_id` as the face and the phone's cover; `duration_seconds` is kept but not shown). A save replaces the whole embed list, so send every item with all its fields (`get_component` global_setting first) |
+| `set_popup_features` | ✓ | The classic popup's fixed lines in one language, by place (`item_1`, `item_2`, `trust_line`, `cards_title`, `card_1`..`card_4`): a text replaces the site's own, `""` hides that line or card, `null` gives the site's own back, places left out stay. A language row added later starts with the site's own texts (WEB #163) |
 | `create_header` / `update_header` / `delete_header` | ✓ | The nav shell the menu items hang off |
 | `list_headers` / `add_header_item` / `update_header_item` / `delete_header_item` | ✓ | The menu: items, dropdown children, an icon (`icon_media_id`), a top-level link shown as a button (`button_style` filled / green / outline / icon — `icon` is a round button with only the icon, e.g. a `tel:` link; `button_show_on`); for the mega design (page `header_style` `mega`) a photo (`image_media_id`) and how the item shows in the open menu (`mega_display`: column / promo right under a top item, feature / tile / link inside a column) |
 | `add_header_item_translation` / `update_header_item_translation` | ✓ | A menu item's label and link in one language, plus the mega menu texts (`description`, `highlight`, `cta_label`); on update what you leave out is kept, null or `""` clears a mega text |
@@ -271,7 +272,9 @@ pass another path as an argument) and fails on drift. Surfaces left out on
 purpose are recorded in `UNCOVERED` with the reason, so "not covered" is a
 decision rather than an oversight. Today that is one entry: the footer, which
 is a nested tree and has its own `footer_worklist` / `save_footer` pair
-instead.
+instead. A single field a sweep leaves alone on purpose goes in its surface's
+`untranslated` with the reason (today the global setting's `popup_features`,
+set with `set_popup_features`).
 
 ## Conventions the server enforces
 

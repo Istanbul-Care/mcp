@@ -1158,7 +1158,8 @@ export function registerComponentTools(server: McpServer): void {
           .describe("The popup's design: 1 the brand panel with cards; 2 the v8 popup — popup_image with the eyebrow, " +
             "title and description on it, beside the short lead form (name, phone, email) and a 'Chat on WhatsApp " +
             "instead' button (through the lead form). Design 2 needs popup_show_form; without it design 1 shows. " +
-            "The eyebrow (popup_eyebrow) is per language, with the title."),
+            "The eyebrow (popup_eyebrow) is per language, with the title. Design 1's fixed lines (ticked lines, " +
+            "trust line, cards): set_popup_features."),
         popup_image_id: z
           .number()
           .int()
@@ -1197,7 +1198,7 @@ export function registerComponentTools(server: McpServer): void {
       description:
         "Edits the site-wide settings (robots/llms.txt, site URL, scripts, favicon, flags, the " +
         "brand's embeds, the review pills in the team hero). Pass only what changes; the contact/social text is per-language — use " +
-        "the translate tools. embed_media is the exception to 'only what changes': it replaces " +
+        "the translate tools (the popup's fixed lines: set_popup_features). embed_media is the exception to 'only what changes': it replaces " +
         "the whole list. Requires login.",
       inputSchema: {
         project: projectParam,
@@ -1244,7 +1245,8 @@ export function registerComponentTools(server: McpServer): void {
           .describe("The popup's design: 1 the brand panel with cards; 2 the v8 popup — popup_image with the eyebrow, " +
             "title and description on it, beside the short lead form (name, phone, email) and a 'Chat on WhatsApp " +
             "instead' button (through the lead form). Design 2 needs popup_show_form; without it design 1 shows. " +
-            "The eyebrow (popup_eyebrow) is per language, with the title."),
+            "The eyebrow (popup_eyebrow) is per language, with the title. Design 1's fixed lines (ticked lines, " +
+            "trust line, cards): set_popup_features."),
         popup_image_id: z
           .number()
           .int()
@@ -1266,6 +1268,75 @@ export function registerComponentTools(server: McpServer): void {
         if (badValue) return fail(badValue);
         await put(project, `/admin/global-settings/${setting_id}`, body);
         return ok({ project, setting_id, updated: true });
+      }),
+  );
+
+  // The classic popup's fixed lines, per language (WEB #163): popup_features
+  // on the setting's language row. Each place: a text replaces the site's
+  // own, "" hides it, null gives it back to the site's text, left out stays.
+  const popupLine = (today: string) =>
+    z
+      .string()
+      .max(160)
+      .nullable()
+      .optional()
+      .describe(`Site's own text today (English): "${today}". A text replaces it, "" hides it, null gives the site's own back.`);
+  server.registerTool(
+    "set_popup_features",
+    {
+      title: "Change or hide the popup's fixed lines in one language",
+      description:
+        "The classic popup (popup_style 1, and design 2 while it has no form) shows fixed lines the " +
+        "site writes in every language unless the brand sets its own: two ticked lines and a trust " +
+        "line in the coloured panel, and — only when the popup has no form (popup_show_form off) — a " +
+        "heading over four cards. This sets them for ONE language of the brand's global setting: a " +
+        "text replaces the site's own, \"\" hides that line or card (e.g. a claim the clinic cannot back), " +
+        "null puts the site's own text back; places left out stay as they are. Per language: hide or " +
+        "change it in every language the brand has (get_component global_setting shows each " +
+        "language row's popup_features; a place not there is the site's own text), and a language " +
+        "row added later starts with the site's own texts. The icons stay by place. Requires login.",
+      inputSchema: {
+        project: projectParam,
+        setting_id: z.number().int().describe("The brand's global setting (list_global_settings)."),
+        language_id: z
+          .number()
+          .int()
+          .describe("Numeric language id — call list_languages, not a language code. The row must exist."),
+        item_1: popupLine("All-inclusive medical packages"),
+        item_2: popupLine("24/7 dedicated patient support"),
+        trust_line: popupLine("Trusted by patients across 30+ countries"),
+        cards_title: popupLine("Everything Taken Care Of"),
+        card_1: popupLine("Personal Round-Trip Airport Transfers"),
+        card_2: popupLine("Your Private Language Companion"),
+        card_3: popupLine("World-Leading Turkish Experts"),
+        card_4: popupLine("VIP Transportation Throughout Your Stay"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ project, setting_id, language_id, ...places }) =>
+      guard(async () => {
+        const changes = Object.fromEntries(
+          Object.entries(places).filter(([, value]) => value !== undefined),
+        );
+        if (Object.keys(changes).length === 0) {
+          return fail(
+            "Name at least one place (item_1, item_2, trust_line, cards_title, card_1..card_4): " +
+              'a text to replace it, "" to hide it, null for the site\'s own text.',
+          );
+        }
+        const row = await put<{ popup_features?: Record<string, string> }>(
+          project,
+          `/admin/global-settings/${setting_id}/translations/${language_id}`,
+          { popup_features: changes },
+        );
+        return ok({
+          project,
+          setting_id,
+          language_id,
+          // What the row now holds: the places set ("" = hidden); the others
+          // show the site's own text.
+          popup_features: row?.popup_features ?? {},
+        });
       }),
   );
 
