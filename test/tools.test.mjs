@@ -30,6 +30,7 @@ import { registerFaqTools } from "../dist/tools/faq.js";
 import { registerPostTools } from "../dist/tools/posts.js";
 import { registerAuthoringTools } from "../dist/tools/authoring.js";
 import { registerFooterTools } from "../dist/tools/footer.js";
+import { registerReviewTools } from "../dist/tools/reviews.js";
 import { registerLeadTools } from "../dist/tools/leads.js";
 import { VOCABULARIES } from "../dist/lib/vocabularies.js";
 
@@ -90,6 +91,7 @@ before(() => {
     registerAuthoringTools,
     registerFooterTools,
     registerLeadTools,
+    registerReviewTools,
   ]) {
     register(server);
   }
@@ -3447,4 +3449,95 @@ test("set_popup_features: a place takes a text, \"\" or null, up to 160 characte
     Object.keys(schema).filter((key) => !["project", "setting_id", "language_id"].includes(key)),
     ["item_1", "item_2", "trust_line", "cards_title", "card_1", "card_2", "card_3", "card_4"],
   );
+});
+
+// ---------------------------------------------------------------------------
+// Google reviews in every site language (WEB #192)
+
+const REVIEW = {
+  id: 7,
+  review_id: "ChdDSUhN",
+  author_name: "Daniel Hughes",
+  rating: 5,
+  comment: "The team explained every step.",
+  publish_time: "2026-11-20T09:30:00+00:00",
+  profile_photo_url: "",
+  relative_time_description: "2 weeks ago",
+  is_visible: true,
+  created_at: "2026-11-20T09:30:00+00:00",
+  updated_at: "2026-11-20T09:30:00+00:00",
+  translations: [
+    { language_id: 1, language_code: "en", language_name: "English", comment: "The team explained every step.", status: "auto", updated_at: null },
+    { language_id: 2, language_code: "fr", language_name: "French", comment: "L'équipe a tout expliqué.", status: "edited", updated_at: null },
+    { language_id: 3, language_code: "it", language_name: "Italian", comment: "Vecchio testo", status: "outdated", updated_at: null },
+    { language_id: 4, language_code: "pt-pt", language_name: "Portuguese", comment: null, status: "missing", updated_at: null },
+  ],
+};
+
+test("list_google_reviews: GET the newest first; each language's text and what the site shows there", async () => {
+  globalThis.fetch = routedFetch({
+    "/admin/google-reviews": {
+      status: "success",
+      data: { reviews: [REVIEW], total: 1, page: 1, limit: 20, total_pages: 1 },
+    },
+  });
+  const r = await call("list_google_reviews", { project: PROJECT, visible_only: true });
+  assert.ok(!isError(r));
+  const url = new URL(lastCall().url);
+  assert.equal(lastCall().method ?? "GET", "GET");
+  assert.ok(url.pathname.endsWith("/admin/google-reviews"));
+  assert.equal(url.searchParams.get("sort_by"), "publish_time");
+  assert.equal(url.searchParams.get("sort_order"), "desc");
+  assert.equal(url.searchParams.get("is_visible"), "true");
+  const out = JSON.parse(r.content[0].text);
+  const [review] = out.reviews;
+  assert.equal(review.original, "The team explained every step.");
+  assert.equal(review.languages, "2/4");
+  assert.deepEqual(review.waiting, ["it", "pt-pt"]);
+  const fr = review.translations.find((t) => t.language === "fr");
+  assert.equal(fr.status, "edited");
+  assert.equal(fr.shown_on_site, "L'équipe a tout expliqué.");
+  // Outdated or missing: the site shows the original until the backend redoes it.
+  assert.equal(review.translations.find((t) => t.language === "it").shown_on_site, REVIEW.comment);
+  assert.equal(review.translations.find((t) => t.language === "pt-pt").shown_on_site, REVIEW.comment);
+  assert.ok(out.statuses.pending);
+});
+
+test("list_google_reviews / get_google_review: `language` narrows the translations to one", async () => {
+  globalThis.fetch = routedFetch({ "/admin/google-reviews/7": { status: "success", data: REVIEW } });
+  const r = await call("get_google_review", { project: PROJECT, id: 7, language: "FR" });
+  assert.ok(lastCall().url.endsWith("/admin/google-reviews/7"));
+  const { review } = JSON.parse(r.content[0].text);
+  assert.deepEqual(review.translations.map((t) => t.language), ["fr"]);
+});
+
+test("save_google_review_translation: PUT the wording for one language", async () => {
+  globalThis.fetch = routedFetch({ "/admin/google-reviews/7": { status: "success", data: REVIEW } });
+  const r = await call("save_google_review_translation", {
+    project: PROJECT,
+    id: 7,
+    language: "pt-pt",
+    text: "  A equipa explicou cada passo.  ",
+  });
+  assert.ok(!isError(r));
+  assert.equal(lastCall().method, "PUT");
+  assert.ok(lastCall().url.endsWith("/admin/google-reviews/7/translations/pt-pt"));
+  assert.deepEqual(lastBody(), { comment: "A equipa explicou cada passo." });
+});
+
+test("save_google_review_translation: an empty text is refused by the schema", () => {
+  const schema = definitions.get("save_google_review_translation").inputSchema;
+  assert.ok(!schema.text.safeParse("   ").success);
+  assert.ok(schema.text.safeParse("Bonjour").success);
+});
+
+test("retranslate_google_review: POST the languages, or none for all", async () => {
+  globalThis.fetch = routedFetch({ "/admin/google-reviews/7": { status: "success", data: REVIEW } });
+  await call("retranslate_google_review", { project: PROJECT, id: 7, languages: ["fr", "IT"] });
+  assert.equal(lastCall().method, "POST");
+  assert.ok(lastCall().url.endsWith("/admin/google-reviews/7/retranslate"));
+  assert.deepEqual(lastBody(), { language_codes: ["fr", "it"] });
+  const r = await call("retranslate_google_review", { project: PROJECT, id: 7 });
+  assert.deepEqual(lastBody(), {});
+  assert.equal(JSON.parse(r.content[0].text).queued, "all");
 });
