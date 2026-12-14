@@ -41,6 +41,37 @@ export const priceCurrencyParam = z
   .regex(/^[A-Z]{3}$/, "an ISO 4217 code in capitals, e.g. 'EUR'")
   .describe("ISO 4217 code of price_from: 'EUR', 'GBP', 'USD'. Empty means EUR.");
 
+/**
+ * A treatment page's own banner videos (WEB #202): the wide one shows on
+ * computers, the upright one (a YouTube Short) on phones; either alone serves
+ * both screens. On an update one sent, even as null, changes it; one left out
+ * keeps it.
+ */
+const bannerVideoNote =
+  "a VIDEO of the media library (uploaded, youtube.video, youtube.short or tiktok — see " +
+  "list_media / add_external_media; give it a cover with set_media_thumbnail); images are " +
+  "refused. Shown in the service page's banner, beside the title on computers and under it " +
+  "on phones; nothing of YouTube loads before the visitor presses play.";
+export const bannerVideoParam = z
+  .number()
+  .int()
+  .positive()
+  .describe(`The service's wide banner video, shown on computers (and on phones when no upright one is set): ${bannerVideoNote}`);
+export const bannerVideoMobileParam = z
+  .number()
+  .int()
+  .positive()
+  .describe(`The service's upright banner video (e.g. a YouTube Short), shown on phones (and on computers when no wide one is set): ${bannerVideoNote}`);
+
+/** A banner video as get_service shows it: its id, kind and address; null when unset. */
+function mediaSummary(
+  id: number | null | undefined,
+  media: ServiceDetail["banner_video"],
+): { id: number; media_type: string | null; url: string | null } | null {
+  if (!id) return null;
+  return { id, media_type: media?.media_type ?? null, url: media?.url ?? null };
+}
+
 export function registerServiceTools(server: McpServer): void {
   server.registerTool(
     "list_services",
@@ -81,6 +112,8 @@ export function registerServiceTools(server: McpServer): void {
             status: service.status,
             price_from: service.price_from ?? null,
             price_currency: service.price_currency ?? null,
+            banner_video_id: service.banner_video_id ?? null,
+            banner_video_mobile_id: service.banner_video_mobile_id ?? null,
             categories: service.categories.map((c) => c.name),
             translations: service.translations.map((t) => ({
               language: t.language.code,
@@ -124,6 +157,8 @@ export function registerServiceTools(server: McpServer): void {
         card_ids: z.array(z.number().int()).optional().describe("Existing cards to attach as the body."),
         featured_image_id: z.number().int().optional(),
         banner_image_id: z.number().int().optional(),
+        banner_video_id: bannerVideoParam.optional(),
+        banner_video_mobile_id: bannerVideoMobileParam.optional(),
         sort_order: z.number().int().optional(),
         price_from: priceFromParam.optional(),
         price_currency: priceCurrencyParam.optional(),
@@ -137,6 +172,8 @@ export function registerServiceTools(server: McpServer): void {
       card_ids,
       featured_image_id,
       banner_image_id,
+      banner_video_id,
+      banner_video_mobile_id,
       sort_order,
       price_from,
       price_currency,
@@ -153,6 +190,8 @@ export function registerServiceTools(server: McpServer): void {
           card_ids,
           featured_image_id,
           banner_image_id,
+          banner_video_id,
+          banner_video_mobile_id,
           sort_order,
           price_from,
           price_currency,
@@ -178,7 +217,9 @@ export function registerServiceTools(server: McpServer): void {
       title: "Read one service",
       description:
         "Full detail for a service: SEO fields, categories, its card price (price_from, " +
-        "price_currency — null means EUR) and every translation with its composed full_path. " +
+        "price_currency — null means EUR), its banner videos (banner_video for computers, " +
+        "banner_video_mobile for phones — null when unset) and every translation with its " +
+        "composed full_path. " +
         "Requires login.",
       inputSchema: {
         project: projectParam,
@@ -201,6 +242,11 @@ export function registerServiceTools(server: McpServer): void {
           status: service.status,
           price_from: service.price_from ?? null,
           price_currency: service.price_currency ?? null,
+          banner_video: mediaSummary(service.banner_video_id, service.banner_video),
+          banner_video_mobile: mediaSummary(
+            service.banner_video_mobile_id,
+            service.banner_video_mobile,
+          ),
           categories: service.categories,
           translations: service.translations.map((t) => ({
             language: t.language.code,

@@ -26,7 +26,12 @@ import { registerWrite } from "./helpers.js";
 import { reviewerParam, selfReviewProblem } from "../lib/review.js";
 import { authorParam } from "../lib/author.js";
 import { forceParam, forcedPath } from "../lib/core-update.js";
-import { priceFromParam, priceCurrencyParam } from "./services.js";
+import {
+  priceFromParam,
+  priceCurrencyParam,
+  bannerVideoParam,
+  bannerVideoMobileParam,
+} from "./services.js";
 
 const languageId = z
   .number()
@@ -97,9 +102,10 @@ export function registerLifecycleTools(server: McpServer): void {
     title: "Update a service",
     description:
       "Edits a service's own fields: publication status, categories, images, the cards that " +
-      "make up its body, its position and its card price (price_from, price_currency: one " +
-      "sent, even as null, changes it; one left out keeps it). Text is per-language — use " +
-      "update_service_translation. Publishing is just status: 'published'.",
+      "make up its body, its position, its card price (price_from, price_currency) and its own " +
+      "banner videos (banner_video_id wide for computers, banner_video_mobile_id upright for " +
+      "phones) — for these one sent, even as null, changes it; one left out keeps it. Text is " +
+      "per-language — use update_service_translation. Publishing is just status: 'published'.",
     params: {
       service_id: z.number().int(),
       status: z.enum(["draft", "published", "scheduled"]).optional(),
@@ -114,6 +120,14 @@ export function registerLifecycleTools(server: McpServer): void {
         .describe("Replaces the whole set, in this order."),
       featured_image_id: z.number().int().optional(),
       banner_image_id: z.number().int().optional(),
+      banner_video_id: bannerVideoParam
+        .nullable()
+        .optional()
+        .describe(`${bannerVideoParam.description} null removes it.`),
+      banner_video_mobile_id: bannerVideoMobileParam
+        .nullable()
+        .optional()
+        .describe(`${bannerVideoMobileParam.description} null removes it.`),
       allow_comments: z.boolean().optional(),
       sort_order: z.number().int().optional(),
       price_from: priceFromParam.nullable().optional().describe(
@@ -133,6 +147,8 @@ export function registerLifecycleTools(server: McpServer): void {
       card_ids: a.card_ids,
       featured_image_id: a.featured_image_id,
       banner_image_id: a.banner_image_id,
+      banner_video_id: a.banner_video_id,
+      banner_video_mobile_id: a.banner_video_mobile_id,
       allow_comments: a.allow_comments,
       sort_order: a.sort_order,
       price_from: a.price_from,

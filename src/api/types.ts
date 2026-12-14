@@ -266,6 +266,11 @@ export interface ServiceBase<T extends ServiceTranslationListItem> {
   price_from?: number | null;
   /** ISO 4217 code of price_from; null means EUR. */
   price_currency?: string | null;
+  /** The service's own banner videos (WEB #202): wide for computers, upright for phones. */
+  banner_video_id?: number | null;
+  banner_video?: { media_type?: string | null; url?: string | null } | null;
+  banner_video_mobile_id?: number | null;
+  banner_video_mobile?: { media_type?: string | null; url?: string | null } | null;
   translations: T[];
   categories: CategoryInfo[];
   deleted_at?: string | null;

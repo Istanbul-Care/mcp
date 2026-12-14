@@ -355,6 +355,65 @@ test("update_service: price fields sent when given, null clears them, left out k
   assert.deepEqual(lastBody(), { sort_order: 3 });
 });
 
+test("create_service / update_service: the service's own banner videos (WEB #202)", async () => {
+  let r = await call("create_service", {
+    project: PROJECT,
+    language_id: 22,
+    title: "FUE",
+    slug: "fue",
+    excerpt: "e",
+    banner_video_id: 6343,
+    banner_video_mobile_id: 6324,
+  });
+  assert.ok(!isError(r));
+  assert.equal(lastBody().banner_video_id, 6343);
+  assert.equal(lastBody().banner_video_mobile_id, 6324);
+  assert.equal(lastBody().translation.banner_video_id, undefined);
+
+  r = await call("update_service", { project: PROJECT, service_id: 7, banner_video_mobile_id: 6324 });
+  assert.ok(!isError(r));
+  assert.deepEqual(lastBody(), { banner_video_mobile_id: 6324 });
+  r = await call("update_service", { project: PROJECT, service_id: 7, banner_video_id: null });
+  assert.ok(!isError(r));
+  assert.deepEqual(lastBody(), { banner_video_id: null });
+
+  const schema = definitions.get("update_service").inputSchema;
+  assert.ok(!schema.banner_video_id.safeParse(0).success);
+  assert.ok(!schema.banner_video_mobile_id.safeParse(1.5).success);
+});
+
+test("get_service / list_services: show the banner videos, null when unset", async () => {
+  globalThis.fetch = routedFetch({
+    "/admin/services/7": {
+      status: "success",
+      data: {
+        id: 7,
+        status: "published",
+        banner_video_id: 6343,
+        banner_video: { id: 6343, media_type: "youtube.video", url: "zEuxlDPcJ58" },
+        banner_video_mobile_id: null,
+        categories: [],
+        translations: [],
+      },
+    },
+    "/admin/services": {
+      status: "success",
+      data: {
+        total: 1,
+        page: 1,
+        total_pages: 1,
+        services: [{ id: 8, status: "draft", banner_video_mobile_id: 12, categories: [], translations: [] }],
+      },
+    },
+  });
+  const one = JSON.parse((await call("get_service", { project: PROJECT, service_id: 7 })).content[0].text);
+  assert.deepEqual(one.banner_video, { id: 6343, media_type: "youtube.video", url: "zEuxlDPcJ58" });
+  assert.equal(one.banner_video_mobile, null);
+  const list = JSON.parse((await call("list_services", { project: PROJECT })).content[0].text);
+  assert.equal(list.services[0].banner_video_id, null);
+  assert.equal(list.services[0].banner_video_mobile_id, 12);
+});
+
 test("get_service / list_services: show the card price, null when unset", async () => {
   globalThis.fetch = routedFetch({
     "/admin/services/7": {
