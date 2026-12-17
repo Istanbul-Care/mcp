@@ -1172,7 +1172,7 @@ test("update_package: PUT /admin/packages/{id} with price", async () => {
   assert.equal(lastBody().price, 2500);
 });
 
-test("packages: style (1 the original cards, 2 the v8 price table) on create and update", async () => {
+test("packages: style (1 the original cards, 2 the v8 price table, 3 Extras) on create and update", async () => {
   await call("create_package", { project: PROJECT, language_id: 22, title: "VIP", style: 2 });
   assert.ok(lastCall().url.endsWith("/admin/packages"));
   assert.equal(lastBody().style, 2);
@@ -1187,7 +1187,8 @@ test("packages: style (1 the original cards, 2 the v8 price table) on create and
   for (const tool of ["create_package", "update_package"]) {
     const schema = definitions.get(tool).inputSchema.style;
     assert.ok(schema.safeParse(2).success, tool);
-    assert.ok(!schema.safeParse(3).success, tool);
+    assert.ok(schema.safeParse(3).success, tool);
+    assert.ok(!schema.safeParse(4).success, tool);
     assert.ok(!schema.safeParse("2").success, tool);
   }
 });
@@ -2319,6 +2320,21 @@ test("update_page: the graft calculator takes its design (2 = the v8 wizard) and
   const schema = definitions.get("update_page").inputSchema.graft_calculator;
   assert.ok(schema.safeParse({ enabled: true, style: 1 }).success);
   assert.ok(!schema.safeParse({ enabled: true, style: 3 }).success);
+});
+
+test("update_page: the 'Build my package' block goes out as package_builder; tones and get_page know it", async () => {
+  const package_builder = { enabled: true, order: 1, grid_columns: 12 };
+  const r = await call("update_page", {
+    project: PROJECT,
+    page_id: 108,
+    package_builder,
+    section_tones: { package_builder: "dark" },
+  });
+  assert.ok(!isError(r));
+  assert.deepEqual(lastBody().package_builder, package_builder);
+  assert.equal(lastBody().section_tones.package_builder, "dark");
+  const schema = definitions.get("update_page").inputSchema.package_builder;
+  assert.ok(!schema.safeParse({ order: 1 }).success, "enabled is required");
 });
 
 test("create_page / update_page: a video page (layout 3) with its library group, and the video library", async () => {

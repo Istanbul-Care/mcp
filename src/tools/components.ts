@@ -808,8 +808,12 @@ export function registerComponentTools(server: McpServer): void {
   const PACKAGE_STYLE_TEXT =
     "The design. 1 (or unset): the original cards. 2: the v8 price table — the packages side " +
     "by side with their name, price, line and button lined up across all of them, then each " +
-    "one's offers; the recommended section (is_recommended) is highlighted.";
-  const packageStyleParam = z.union([z.literal(1), z.literal(2)]);
+    "one's offers; the recommended section (is_recommended) is highlighted. 3: Extras — a price " +
+    "list of add-ons (each section: title, summary, price, and in the button text the unit such " +
+    "as 'per night'); on a page with the 'Build my package' block (update_page package_builder) " +
+    "these become the extras the visitor can add. Extras packages are left out of the Product " +
+    "structured data.";
+  const packageStyleParam = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 
   server.registerTool(
     "create_package",

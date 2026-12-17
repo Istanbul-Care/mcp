@@ -117,6 +117,7 @@ const FLAG_KEYS = [
   "single_service_content",
   "before_after_ai",
   "graftCalculator",
+  "package_builder",
   "child_pages",
   "author_box",
 ] as const;
@@ -220,13 +221,13 @@ const layoutStyleParam = z
       "<h2>Transcript</h2> folds what follows — and beside it WhatsApp / free plan and the next " +
       "videos of the parent page's video library. Ignored on a page that carries a post or a service.",
   );
-const SECTION_KEY = /^(?:(?:heroes|cards|processes|before_afters|contact_forms|sliders|packages|price_compares|promotional_landings|multi_page_forms|google_map_sections):\d+|page_faq|page_content|blogs|services|social_media|reviews|graft_calculator|single_blog_content|single_service_content|before_after_ai|child_pages|doctors|author_box)$/;
+const SECTION_KEY = /^(?:(?:heroes|cards|processes|before_afters|contact_forms|sliders|packages|price_compares|promotional_landings|multi_page_forms|google_map_sections):\d+|page_faq|page_content|blogs|services|social_media|reviews|graft_calculator|package_builder|single_blog_content|single_service_content|before_after_ai|child_pages|doctors|author_box)$/;
 const SECTION_KEY_TEXT =
   "A section is named the way the page lists it: a block attached by id with that id — 'heroes:6', " +
   "'cards:1205', 'packages:21', 'processes:9' (the processes show as one block: name the first), " +
   "'before_afters:11', 'price_compares:1', 'promotional_landings:2', 'contact_forms:3', 'sliders:4', " +
   "'google_map_sections:1' — and a built-in block by its name: 'reviews', 'page_faq', 'services', " +
-  "'blogs', 'social_media', 'doctors', 'graft_calculator', 'author_box', 'child_pages', " +
+  "'blogs', 'social_media', 'doctors', 'graft_calculator', 'package_builder', 'author_box', 'child_pages', " +
   "'page_content', 'single_blog_content', 'single_service_content', 'before_after_ai'.";
 const sectionKeyParam = z.string().regex(SECTION_KEY, "Unknown section: use e.g. 'heroes:6', 'cards:1205' or 'reviews'.");
 const sectionTonesParam = z
@@ -1333,6 +1334,19 @@ export function registerPageTools(server: McpServer): void {
           .describe(
             "Sent to the API as `graftCalculator` — the one camelCase key in this payload. " +
               "style 2 = the v8 four-step wizard.",
+          ),
+        package_builder: featureFlagParam
+          .optional()
+          .describe(
+            "The 'Build my package' block: the visitor picks one of the page's packages, adds " +
+              "extras and gets a written summary with the estimated total (per currency), a print / " +
+              "save-as-PDF button and 'Get this plan confirmed in writing' (the brand's CTA link). It " +
+              "uses the packages attached to the page: a package with style 3 (Extras) gives the " +
+              "extras — a section whose button text holds a unit ('per night') gets a 0–10 counter, " +
+              "the others a tick box, a section without a price shows 'Your advisor confirms' — and " +
+              "the other packages are the choices. While it is on, the attached packages are not " +
+              "drawn again as their own blocks. A link with ?p=<section id or title word> (e.g. " +
+              "?p=platinum) preselects a package. The object you pass replaces the stored one.",
           ),
         child_pages: z
           .object({
