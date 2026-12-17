@@ -194,6 +194,17 @@ const authorBoxParam = z
       "'Reviewed by <reviewer>, …' with their pictures and profile links. Placed by `order` among " +
       "the page's sections like the other blocks; it shows nothing while the page has no author.",
   );
+const showDatesParam = z
+  .boolean()
+  .describe(
+    "Whether the page shows, under its title, when it went live and when its text last changed " +
+      "(a <time> each), and is described to search engines as an Article (og:type article, " +
+      "datePublished / dateModified) — WEB #209. On by default; switch it off on the home, " +
+      "contact, form, thank-you and legal/policy pages. The 'Updated' date moves by itself when " +
+      "the words a reader sees change (the page's text, its cards, package names and prices, a " +
+      "card or package added or taken off) — not on design, picture or link-target edits.",
+  );
+
 const layoutStyleParam = z
   .union([z.literal(1), z.literal(2), z.literal(3)])
   .describe(
@@ -284,6 +295,7 @@ interface PageDetail extends PageListItem, PageSections {
   author_id?: number | null;
   reviewer_id?: number | null;
   layout_style?: number | null;
+  show_dates?: boolean;
   section_tones?: Record<string, "dark" | "light"> | null;
   video?: { group?: string | null; month?: number | null; day?: number | null } | null;
   doctors?: { enabled: boolean; order?: number; grid_columns?: number; doctor_ids: number[] } | null;
@@ -747,6 +759,7 @@ export function registerPageTools(server: McpServer): void {
           author_id: pageDetail.author_id ?? null,
           reviewer_id: pageDetail.reviewer_id ?? null,
           layout_style: pageDetail.layout_style ?? 1,
+          show_dates: pageDetail.show_dates ?? true,
           section_tones: pageDetail.section_tones ?? null,
           video: pageDetail.video ?? null,
           doctors: pageDetail.doctors ?? null,
@@ -854,6 +867,7 @@ export function registerPageTools(server: McpServer): void {
         reviewer_id: pageReviewerParam.optional(),
         author_box: authorBoxParam.optional(),
         layout_style: layoutStyleParam.optional(),
+        show_dates: showDatesParam.optional(),
         section_tones: sectionTonesParam.optional(),
         video: videoConfigParam.optional(),
         doctors: doctorsBlockParam.optional(),
@@ -1249,6 +1263,7 @@ export function registerPageTools(server: McpServer): void {
         reviewer_id: pageReviewerParam.optional(),
         author_box: authorBoxParam.optional(),
         layout_style: layoutStyleParam.optional(),
+        show_dates: showDatesParam.optional(),
         section_tones: sectionTonesParam.optional(),
         video: videoConfigParam.optional(),
         doctors: doctorsBlockParam.optional(),
