@@ -18,7 +18,7 @@ import { basename, extname } from "node:path";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
-import { get, put, postForm, putForm } from "../api/client.js";
+import { get, post, put, postForm, putForm } from "../api/client.js";
 import type { Envelope } from "../api/types.js";
 import { ok, fail, guard, projectParam } from "./helpers.js";
 
@@ -28,6 +28,7 @@ interface MediaItem {
   url?: string | null;
   thumbnail_url?: string | null;
   original_filename?: string | null;
+  stored_filename?: string | null;
   width?: number | null;
   height?: number | null;
   size_bytes?: number | null;
@@ -68,6 +69,7 @@ function summarise(item: MediaItem): Record<string, unknown> {
     url: item.url,
     thumbnail_url: item.thumbnail_url,
     filename: item.original_filename,
+    ...(item.stored_filename ? { stored_as: item.stored_filename } : {}),
     ...(item.width && item.height ? { dimensions: `${item.width}x${item.height}` } : {}),
     ...((item as { duration_seconds?: number | null }).duration_seconds
       ? { duration_seconds: (item as { duration_seconds?: number | null }).duration_seconds }
@@ -281,6 +283,58 @@ export function registerMediaTools(server: McpServer): void {
           duration_seconds,
         });
         return ok({ project, updated: true, ...summarise(response.data) });
+      }),
+  );
+
+  server.registerTool(
+    "rename_media",
+    {
+      title: "Give a stored file a new name",
+      description:
+        "Renames an uploaded file (image, video, PDF) — its name is part of its address, " +
+        "e.g. /media/ic/images/2026/12/<name>.webp. Write it in the brand's main language " +
+        "as a short description (e.g. 'fue-hair-transplant-result'); it is lower-cased, spaces " +
+        "become hyphens and the extension is kept. One file serves every language, so the " +
+        "name cannot differ per language — per-language words belong in the alt text " +
+        "(translation_worklist / save_translations, type 'media'). The old address keeps " +
+        "working (the file stays stored under it too); addresses written in posts, pages, " +
+        "cards and schemas are changed to the new one and those pages are rendered again. " +
+        "409 when another file already has that name. External videos cannot be renamed. " +
+        "Requires login.",
+      inputSchema: {
+        project: projectParam,
+        media_id: z.number().int().describe("The file (from list_media)."),
+        name: z
+          .string()
+          .min(1)
+          .max(150)
+          .describe("New name without the extension, e.g. 'dhi-hair-transplant-procedure'."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ project, media_id, name }) =>
+      guard(async () => {
+        const response = await post<
+          Envelope<MediaItem> & {
+            old_filename: string;
+            new_filename: string;
+            old_url_kept: boolean;
+            references_updated: number;
+            references_by_field?: Record<string, number>;
+            refreshed?: Record<string, number>;
+          }
+        >(project, `/admin/media/${media_id}/rename`, { name });
+        return ok({
+          project,
+          renamed: response.old_filename !== response.new_filename,
+          old_filename: response.old_filename,
+          new_filename: response.new_filename,
+          old_url_kept: response.old_url_kept,
+          references_updated: response.references_updated,
+          references_by_field: response.references_by_field ?? {},
+          refreshed: response.refreshed ?? {},
+          ...summarise(response.data),
+        });
       }),
   );
 }
