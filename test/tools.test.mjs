@@ -32,6 +32,7 @@ import { registerAuthoringTools } from "../dist/tools/authoring.js";
 import { registerFooterTools } from "../dist/tools/footer.js";
 import { registerReviewTools } from "../dist/tools/reviews.js";
 import { registerLeadTools } from "../dist/tools/leads.js";
+import { registerContentBackupTools } from "../dist/tools/content-backups.js";
 import { VOCABULARIES } from "../dist/lib/vocabularies.js";
 
 const PROJECT = "staging";
@@ -92,6 +93,7 @@ before(() => {
     registerFooterTools,
     registerLeadTools,
     registerReviewTools,
+    registerContentBackupTools,
   ]) {
     register(server);
   }
@@ -3615,4 +3617,47 @@ test("retranslate_google_review: POST the languages, or none for all", async () 
   const r = await call("retranslate_google_review", { project: PROJECT, id: 7 });
   assert.deepEqual(lastBody(), {});
   assert.equal(JSON.parse(r.content[0].text).queued, "all");
+});
+
+test("content backups: list (with the page's blocks), save, restore and delete (WEB #173/#229)", async () => {
+  let r = await call("list_content_backups", { project: PROJECT, page_id: 38, page_blocks: true });
+  assert.ok(!isError(r));
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].url.includes("/admin/content-snapshots?page_id=38"), calls[0].url);
+  assert.ok(calls[1].url.endsWith("/admin/content-snapshots/pages/38/blocks"), calls[1].url);
+
+  r = await call("backup_content", { project: PROJECT, page_id: 38, label: "Before redesign", block_kind: "card", block_id: 1172 });
+  assert.ok(!isError(r));
+  assert.equal(lastCall().method, "POST");
+  assert.ok(lastCall().url.endsWith("/admin/content-snapshots"));
+  assert.deepEqual(lastBody(), { page_id: 38, label: "Before redesign", block_kind: "card", block_id: 1172 });
+
+  r = await call("backup_content", { project: PROJECT, page_id: 38, label: "Whole page" });
+  assert.deepEqual(lastBody(), { page_id: 38, label: "Whole page" });
+
+  r = await call("restore_content_backup", { project: PROJECT, backup_id: 7, confirm: true });
+  assert.ok(!isError(r));
+  assert.equal(lastCall().method, "POST");
+  assert.ok(lastCall().url.endsWith("/admin/content-snapshots/7/restore"));
+  assert.deepEqual(lastBody(), { confirm: true });
+
+  r = await call("delete_content_backup", { project: PROJECT, backup_id: 7, confirm: true });
+  assert.equal(lastCall().method, "DELETE");
+  assert.ok(lastCall().url.endsWith("/admin/content-snapshots/7"));
+});
+
+test("content backups: restore and delete refuse without confirm; a block needs kind and id", async () => {
+  for (const [name, args] of [
+    ["restore_content_backup", { project: PROJECT, backup_id: 7, confirm: false }],
+    ["delete_content_backup", { project: PROJECT, backup_id: 7, confirm: false }],
+    ["backup_content", { project: PROJECT, page_id: 38, label: "x", block_kind: "card" }],
+    ["list_content_backups", { project: PROJECT, page_blocks: true }],
+  ]) {
+    calls = [];
+    const r = await call(name, args);
+    assert.ok(isError(r), name);
+    assert.equal(calls.length, 0, `${name} must not call the API`);
+  }
+  assert.equal(definitions.get("restore_content_backup").annotations.destructiveHint, true);
+  assert.equal(definitions.get("list_content_backups").annotations.readOnlyHint, true);
 });
