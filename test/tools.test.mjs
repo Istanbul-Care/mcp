@@ -3660,6 +3660,11 @@ test("content backups: list (with the page's blocks), save, restore and delete (
   r = await call("backup_content", { project: PROJECT, page_id: 38, label: "Whole page" });
   assert.deepEqual(lastBody(), { page_id: 38, label: "Whole page" });
 
+  // A section spread over several pages: one backup, one restore.
+  const parts = [{ page_id: 38, block_kind: "card", block_id: 1205 }, { page_id: 51 }];
+  r = await call("backup_content", { project: PROJECT, parts, label: "Licence texts" });
+  assert.deepEqual(lastBody(), { parts, label: "Licence texts" });
+
   r = await call("restore_content_backup", { project: PROJECT, backup_id: 7, confirm: true });
   assert.ok(!isError(r));
   assert.equal(lastCall().method, "POST");
@@ -3676,6 +3681,9 @@ test("content backups: restore and delete refuse without confirm; a block needs 
     ["restore_content_backup", { project: PROJECT, backup_id: 7, confirm: false }],
     ["delete_content_backup", { project: PROJECT, backup_id: 7, confirm: false }],
     ["backup_content", { project: PROJECT, page_id: 38, label: "x", block_kind: "card" }],
+    ["backup_content", { project: PROJECT, label: "x" }],
+    ["backup_content", { project: PROJECT, label: "x", page_id: 38, parts: [{ page_id: 51 }] }],
+    ["backup_content", { project: PROJECT, label: "x", parts: [{ page_id: 51, block_id: 5 }] }],
     ["list_content_backups", { project: PROJECT, page_blocks: true }],
   ]) {
     calls = [];
