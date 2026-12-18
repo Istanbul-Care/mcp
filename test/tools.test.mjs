@@ -2427,6 +2427,31 @@ test("set_media_duration: PUTs the video's length", async () => {
 });
 
 
+test("rename_media: POSTs the new name and reports what changed", async () => {
+  globalThis.fetch = routedFetch({
+    "/admin/media/3459/rename": {
+      status: "success",
+      data: { id: 3459, media_type: "image", url: "/media/ic/images/2026/12/fue-result.webp", original_filename: "x.webp" },
+      old_filename: "a1b2.webp",
+      new_filename: "fue-result.webp",
+      old_url_kept: true,
+      references_updated: 12,
+      references_by_field: { "post_translations.content": 10, "seo_schemas.schema_data": 2 },
+      refreshed: { post: 3 },
+    },
+  });
+  const r = await call("rename_media", { project: PROJECT, media_id: 3459, name: "fue-result" });
+  assert.ok(!isError(r));
+  assert.equal(lastCall().method, "POST");
+  assert.deepEqual(lastBody(), { name: "fue-result" });
+  const out = JSON.parse(r.content[0].text);
+  assert.equal(out.renamed, true);
+  assert.equal(out.new_filename, "fue-result.webp");
+  assert.equal(out.references_updated, 12);
+  assert.equal(out.old_url_kept, true);
+});
+
+
 test("create_campaign: a Black Friday campaign with its colours, switches and texts", async () => {
   const r = await call("create_campaign", {
     project: PROJECT,
