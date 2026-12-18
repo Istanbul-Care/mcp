@@ -1,14 +1,14 @@
 /**
- * Content backups (WEB #173 / #229) — named copies of a page, or of one block
- * on a page, or of a set of them, that can be restored with one click.
+ * Content backups (WEB #173 / #229) — chosen parts of pages, services and blog
+ * posts saved under one name and put back with one restore.
  *
  * The backend opens these only to the account named in its settings
  * (CONTENT_SNAPSHOTS_EMAIL); anyone else gets 403, which these tools pass on
- * as is. A copy holds the page's settings and inline sections, its texts in
- * every language, which blocks sit on it in which order, and each block's own
- * rows. A restore never moves an address or changes search settings, never
+ * as is. The steps are the panel's: find a page / service / post, list its
+ * parts, choose, repeat for others, save. A restore brings deleted parts back
+ * and returns changed ones to how they were; it never moves an address or
  * touches forms (only where they sit), and first saves the current state as a
- * copy of its own, so it can be undone.
+ * backup of its own, so it can be undone.
  */
 
 import { z } from "zod";
@@ -19,19 +19,7 @@ import { ok, fail, guard, projectParam } from "./helpers.js";
 
 const BASE = "/admin/content-snapshots";
 
-const BLOCK_KINDS = [
-  "hero",
-  "card",
-  "process",
-  "contact_form",
-  "before_after",
-  "slider",
-  "package",
-  "price_compare",
-  "promotional_landing",
-  "multi_page_form",
-  "google_map_section",
-] as const;
+const ITEM_TYPES = ["page", "service", "post"] as const;
 
 interface Envelope<T> {
   status?: string;
@@ -45,40 +33,53 @@ export function registerContentBackupTools(server: McpServer): void {
     {
       title: "List content backups",
       description:
-        "The saved copies (backups) of pages and blocks, newest first: name, whole page or " +
-        "which block, who saved it and when, its blocks and languages, when it was last " +
-        "restored. Filter by page_id. Pass page_blocks=true with a page_id to also get the " +
-        "page's blocks (kind, id, name, order) — what can be backed up one by one. Open only to " +
-        "the account the brand's server names; anyone else gets 403. Requires login.",
+        "The saved backups, newest first: name, which pages / services / blog posts and which " +
+        "parts of them each holds, who saved it and when, when it was last restored. Open only " +
+        "to the account the brand's server names; anyone else gets 403. Requires login.",
       inputSchema: {
         project: projectParam,
-        page_id: z.number().int().positive().optional(),
         include_auto: z
           .boolean()
           .optional()
           .describe("Also the copies saved automatically before a restore (default true)."),
-        page_blocks: z.boolean().optional(),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async ({ project, page_id, include_auto, page_blocks }) =>
+    async ({ project, include_auto }) =>
       guard(async () => {
-        if (page_blocks && !page_id) return fail("page_blocks needs a page_id.");
-        const query: Record<string, string | number | boolean | undefined> = {
-          page_id,
+        const list = await get<Envelope<{ snapshots: unknown[]; total: number }>>(project, BASE, {
           include_auto: include_auto === false ? false : undefined,
-        };
-        const list = await get<Envelope<{ snapshots: unknown[]; total: number }>>(
-          project,
-          BASE,
-          query,
-        );
-        const out: Record<string, unknown> = { project, ...list.data };
-        if (page_blocks && page_id) {
-          const blocks = await get<Envelope<unknown>>(project, `${BASE}/pages/${page_id}/blocks`);
-          out.page = blocks.data;
-        }
-        return ok(out);
+        });
+        return ok({ project, ...list.data });
+      }),
+  );
+
+  server.registerTool(
+    "list_backup_parts",
+    {
+      title: "What can be backed up",
+      description:
+        "Step before backup_content. With `id`: the parts of that page, service or blog post " +
+        "that can be backed up, in the order it shows them — each with the part id to pass on " +
+        '("all" = everything on it, "title", "content", "faq", "block:card:1205", ' +
+        '"section:reviews_config", …), a name, and on how many other pages a shared block also ' +
+        "sits (a restore changes it there too). Without `id`: search by `q` (title words, a " +
+        "link or an id) to find the page, service or post. Open only to the account the " +
+        "brand's server names. Requires login.",
+      inputSchema: {
+        project: projectParam,
+        type: z.enum(ITEM_TYPES),
+        id: z.number().int().positive().optional(),
+        q: z.string().max(500).optional().describe("Title words, a link or an id; without `id`."),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ project, type, id, q }) =>
+      guard(async () => {
+        const res = id
+          ? await get<Envelope<object>>(project, `${BASE}/items/${type}/${id}/sections`)
+          : await get<Envelope<object>>(project, `${BASE}/items`, { type, q: q || undefined });
+        return ok({ project, ...res.data });
       }),
   );
 
@@ -87,51 +88,34 @@ export function registerContentBackupTools(server: McpServer): void {
     {
       title: "Save a content backup",
       description:
-        "Saves a named copy of a whole page (omit block_kind/block_id) or of one block on it " +
-        "(see list_content_backups with page_blocks=true for the blocks). For a section spread " +
-        "over several pages pass `parts` instead of page_id: one backup of all of them, put " +
-        "back together in one restore. Nothing on the site " +
-        "changes. The panel asks twice before saving; ask the person to confirm before calling. " +
-        "Open only to the account the brand's server names. Requires login.",
+        "Saves the chosen parts of one or more pages, services and blog posts as one backup, " +
+        "put back together in one restore. Take the part ids from list_backup_parts. Ask the " +
+        "person which parts they want, whether anything else goes into the same backup, and " +
+        "what to call it. Nothing on the site changes. Every backup is independent; take as " +
+        "many as needed. Open only to the account the brand's server names. Requires login.",
       inputSchema: {
         project: projectParam,
-        page_id: z.number().int().positive().optional(),
-        parts: z
+        label: z.string().min(1).max(255).describe("A name the person will recognise later."),
+        items: z
           .array(
             z.object({
-              page_id: z.number().int().positive(),
-              block_kind: z.enum(BLOCK_KINDS).optional(),
-              block_id: z.number().int().positive().optional(),
+              type: z.enum(ITEM_TYPES),
+              id: z.number().int().positive(),
+              sections: z
+                .array(z.string().min(1))
+                .min(1)
+                .max(200)
+                .describe('Part ids from list_backup_parts; ["all"] = everything on it.'),
             }),
           )
           .min(1)
-          .max(30)
-          .optional()
-          .describe("Several pages/blocks saved and restored together; instead of page_id."),
-        label: z.string().min(1).max(255).describe("A name the person will recognise later."),
-        block_kind: z.enum(BLOCK_KINDS).optional(),
-        block_id: z.number().int().positive().optional(),
+          .max(30),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
-    async ({ project, page_id, parts, label, block_kind, block_id }) =>
+    async ({ project, label, items }) =>
       guard(async () => {
-        if ((page_id === undefined) === (parts === undefined)) {
-          return fail("Pass page_id for one page or block, or parts for several — not both.");
-        }
-        if (parts && (block_kind !== undefined || block_id !== undefined)) {
-          return fail("With parts, give block_kind and block_id inside each part.");
-        }
-        const pieces = parts ?? [{ page_id, block_kind, block_id }];
-        if (pieces.some((p) => (p.block_kind === undefined) !== (p.block_id === undefined))) {
-          return fail("A block backup needs both block_kind and block_id; omit both for the whole page.");
-        }
-        const body: Record<string, unknown> = parts ? { parts, label } : { page_id, label };
-        if (block_kind) {
-          body.block_kind = block_kind;
-          body.block_id = block_id;
-        }
-        const res = await post<Envelope<unknown>>(project, BASE, body);
+        const res = await post<Envelope<unknown>>(project, BASE, { label, items });
         return ok({ project, saved: true, backup: res.data });
       }),
   );
@@ -141,19 +125,20 @@ export function registerContentBackupTools(server: McpServer): void {
     {
       title: "Restore a content backup",
       description:
-        "Puts the page, the block or every part of a set back to a saved copy on the LIVE site: its texts in every " +
-        "language and, for a whole page, its blocks and their order. Changes made since inside " +
-        "it are undone; blocks put on the page later are taken off it (not deleted). Addresses, " +
-        "search settings and forms are never changed. The current state is saved as a backup " +
-        "first (its id comes back), so it can be undone. Ask the person twice before calling " +
-        "(the panel does), then pass confirm=true. Open only to the account the brand's server " +
-        "names. Requires login.",
+        "Puts everything a backup holds back on the LIVE site, in every language: parts deleted " +
+        "since come back in their old place, changed ones return to how they were, and a " +
+        "deleted page, service or post comes back when the backup holds everything on it. What " +
+        "the backup does not hold is left alone. Addresses, search settings, the published " +
+        "status and forms are never changed. The current state is saved as a backup first (its " +
+        "id comes back), so it can be undone; `notes` says what could not be put back. Ask the " +
+        "person twice before calling (the panel does), then pass confirm=true. Open only to " +
+        "the account the brand's server names. Requires login.",
       inputSchema: {
         project: projectParam,
         backup_id: z.number().int().positive(),
         confirm: z
           .boolean()
-          .describe("Must be true: the person confirmed twice that the live page changes now."),
+          .describe("Must be true: the person confirmed twice that the live site changes now."),
       },
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     },
@@ -161,7 +146,7 @@ export function registerContentBackupTools(server: McpServer): void {
       guard(async () => {
         if (confirm !== true) {
           return fail(
-            "Not restored: ask the person twice whether the live page should go back to this " +
+            "Not restored: ask the person twice whether the live site should go back to this " +
               "backup, then call again with confirm=true.",
           );
         }

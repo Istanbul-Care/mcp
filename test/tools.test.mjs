@@ -3644,26 +3644,29 @@ test("retranslate_google_review: POST the languages, or none for all", async () 
   assert.equal(JSON.parse(r.content[0].text).queued, "all");
 });
 
-test("content backups: list (with the page's blocks), save, restore and delete (WEB #173/#229)", async () => {
-  let r = await call("list_content_backups", { project: PROJECT, page_id: 38, page_blocks: true });
+test("content backups: find, list parts, save, restore and delete (WEB #173/#229)", async () => {
+  const last = () => calls.at(-1).url;
+  let r = await call("list_content_backups", { project: PROJECT, include_auto: false });
   assert.ok(!isError(r));
-  assert.equal(calls.length, 2);
-  assert.ok(calls[0].url.includes("/admin/content-snapshots?page_id=38"), calls[0].url);
-  assert.ok(calls[1].url.endsWith("/admin/content-snapshots/pages/38/blocks"), calls[1].url);
+  assert.ok(last().endsWith("/admin/content-snapshots?include_auto=false"), last());
 
-  r = await call("backup_content", { project: PROJECT, page_id: 38, label: "Before redesign", block_kind: "card", block_id: 1172 });
+  r = await call("list_backup_parts", { project: PROJECT, type: "post", q: "hair loss" });
+  assert.ok(!isError(r));
+  assert.ok(/\/admin\/content-snapshots\/items\?type=post&q=hair(\+|%20)loss$/.test(last()), last());
+  r = await call("list_backup_parts", { project: PROJECT, type: "page", id: 38 });
+  assert.ok(last().endsWith("/admin/content-snapshots/items/page/38/sections"), last());
+
+  // Parts of several items: one backup, one restore.
+  const items = [
+    { type: "page", id: 38, sections: ["block:card:1205", "faq"] },
+    { type: "service", id: 21, sections: ["all"] },
+    { type: "post", id: 4275, sections: ["content"] },
+  ];
+  r = await call("backup_content", { project: PROJECT, items, label: "Licence texts" });
   assert.ok(!isError(r));
   assert.equal(lastCall().method, "POST");
   assert.ok(lastCall().url.endsWith("/admin/content-snapshots"));
-  assert.deepEqual(lastBody(), { page_id: 38, label: "Before redesign", block_kind: "card", block_id: 1172 });
-
-  r = await call("backup_content", { project: PROJECT, page_id: 38, label: "Whole page" });
-  assert.deepEqual(lastBody(), { page_id: 38, label: "Whole page" });
-
-  // A section spread over several pages: one backup, one restore.
-  const parts = [{ page_id: 38, block_kind: "card", block_id: 1205 }, { page_id: 51 }];
-  r = await call("backup_content", { project: PROJECT, parts, label: "Licence texts" });
-  assert.deepEqual(lastBody(), { parts, label: "Licence texts" });
+  assert.deepEqual(lastBody(), { items, label: "Licence texts" });
 
   r = await call("restore_content_backup", { project: PROJECT, backup_id: 7, confirm: true });
   assert.ok(!isError(r));
@@ -3676,21 +3679,22 @@ test("content backups: list (with the page's blocks), save, restore and delete (
   assert.ok(lastCall().url.endsWith("/admin/content-snapshots/7"));
 });
 
-test("content backups: restore and delete refuse without confirm; a block needs kind and id", async () => {
+test("content backups: restore and delete refuse without confirm; a backup needs items and parts", async () => {
   for (const [name, args] of [
     ["restore_content_backup", { project: PROJECT, backup_id: 7, confirm: false }],
     ["delete_content_backup", { project: PROJECT, backup_id: 7, confirm: false }],
-    ["backup_content", { project: PROJECT, page_id: 38, label: "x", block_kind: "card" }],
-    ["backup_content", { project: PROJECT, label: "x" }],
-    ["backup_content", { project: PROJECT, label: "x", page_id: 38, parts: [{ page_id: 51 }] }],
-    ["backup_content", { project: PROJECT, label: "x", parts: [{ page_id: 51, block_id: 5 }] }],
-    ["list_content_backups", { project: PROJECT, page_blocks: true }],
   ]) {
     calls = [];
     const r = await call(name, args);
     assert.ok(isError(r), name);
     assert.equal(calls.length, 0, `${name} must not call the API`);
   }
+  const { items } = definitions.get("backup_content").inputSchema;
+  assert.ok(items.safeParse([{ type: "page", id: 1, sections: ["all"] }]).success);
+  assert.ok(!items.safeParse([]).success);
+  assert.ok(!items.safeParse([{ type: "page", id: 1, sections: [] }]).success);
+  assert.ok(!items.safeParse([{ type: "doctor", id: 1, sections: ["all"] }]).success);
   assert.equal(definitions.get("restore_content_backup").annotations.destructiveHint, true);
+  assert.equal(definitions.get("list_backup_parts").annotations.readOnlyHint, true);
   assert.equal(definitions.get("list_content_backups").annotations.readOnlyHint, true);
 });
