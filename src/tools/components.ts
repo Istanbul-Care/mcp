@@ -1131,7 +1131,7 @@ export function registerComponentTools(server: McpServer): void {
     {
       title: "Create the brand's global settings",
       description:
-        "Creates the site-wide settings record: robots.txt / llms.txt content, canonical site " +
+        "Creates the site-wide settings record: robots.txt / llms.txt / llms-full.txt content, canonical site " +
         "URL, brand code/name, header & footer scripts, favicon, feature flags, plus the " +
         "first-language contact/social block. A brand usually has exactly one — prefer " +
         "update_global_setting if one already exists. Requires login.",
@@ -1139,6 +1139,12 @@ export function registerComponentTools(server: McpServer): void {
         project: projectParam,
         robots_txt_content: z.string(),
         llms_txt_content: z.string(),
+        llms_full_txt_content: z
+          .string()
+          .optional()
+          .describe("/llms-full.txt (WEB #178): the long llms file — every page in every language, the full facts. " +
+            "Keep llms_txt_content a short index (llmstxt.org: title, summary, sections of key links) that links to " +
+            "/llms-full.txt. '' removes /llms-full.txt (404)."),
         site_url: z.string(),
         brand_code: z.string().optional(),
         brand_name: z.string().optional(),
@@ -1200,7 +1206,7 @@ export function registerComponentTools(server: McpServer): void {
     {
       title: "Update the brand's global settings",
       description:
-        "Edits the site-wide settings (robots/llms.txt, site URL, scripts, favicon, flags, the " +
+        "Edits the site-wide settings (robots/llms.txt/llms-full.txt, site URL, scripts, favicon, flags, the " +
         "brand's embeds, the review pills in the team hero). Pass only what changes; the contact/social text is per-language — use " +
         "the translate tools (the popup's fixed lines: set_popup_features). embed_media is the exception to 'only what changes': it replaces " +
         "the whole list. Requires login.",
@@ -1209,6 +1215,12 @@ export function registerComponentTools(server: McpServer): void {
         setting_id: z.number().int(),
         robots_txt_content: z.string().optional(),
         llms_txt_content: z.string().optional(),
+        llms_full_txt_content: z
+          .string()
+          .optional()
+          .describe("/llms-full.txt (WEB #178): the long llms file — every page in every language, the full facts. " +
+            "Keep llms_txt_content a short index (llmstxt.org: title, summary, sections of key links) that links to " +
+            "/llms-full.txt. '' removes /llms-full.txt (404)."),
         site_url: z.string().optional(),
         brand_code: z.string().optional(),
         brand_name: z.string().optional(),
