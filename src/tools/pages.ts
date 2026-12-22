@@ -35,6 +35,8 @@ interface PageTranslation {
   child_pages_heading?: string | null;
   /** The page's own section headings in this language (WEB #145). */
   section_titles?: Record<string, string> | null;
+  /** The "Updated" date the site shows for this language (WEB #203). */
+  content_updated_at?: string | null;
 }
 
 /** The sections whose heading a page can write itself, per language. */
@@ -201,9 +203,11 @@ const showDatesParam = z
     "Whether the page shows, under its title, when it went live and when its text last changed " +
       "(a <time> each), and is described to search engines as an Article (og:type article, " +
       "datePublished / dateModified) — WEB #209. On by default; switch it off on the home, " +
-      "contact, form, thank-you and legal/policy pages. The 'Updated' date moves by itself when " +
-      "the words a reader sees change (the page's text, its cards, package names and prices, a " +
-      "card or package added or taken off) — not on design, picture or link-target edits.",
+      "contact, form, thank-you and legal/policy pages. The 'Updated' date moves by itself, per " +
+      "language, when a number or price changes, a paragraph, section, FAQ, card or package is " +
+      "added, a link is added or removed, or the meta title / description changes — in the " +
+      "page's text or on its cards, packages and FAQs — not on wording, spelling, translation, " +
+      "name, design, picture or link-target edits (WEB #203). set_content_date sets it by hand.",
   );
 
 const layoutStyleParam = z
@@ -785,6 +789,8 @@ export function registerPageTools(server: McpServer): void {
             meta_description: t.meta_description,
             content_chars: (t.content ?? "").length,
             section_titles: t.section_titles ?? null,
+            // The site's "Updated" date here; set_content_date changes it.
+            content_updated_at: t.content_updated_at ?? null,
           })),
         });
       }),

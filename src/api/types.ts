@@ -51,6 +51,8 @@ export interface PostTranslationListItem {
   need_update: boolean;
   created_at: string;
   updated_at: string;
+  /** The "Updated" date the site shows (WEB #114, #203); set_content_date changes it. */
+  content_updated_at?: string | null;
 }
 
 export interface PostTranslationDetail extends PostTranslationListItem {
@@ -245,6 +247,8 @@ export interface ServiceTranslationListItem {
   slug: string;
   full_path?: string | null;
   excerpt?: string | null;
+  /** The "Updated" date the site shows (WEB #203); set_content_date changes it. */
+  content_updated_at?: string | null;
 }
 
 export interface ServiceTranslationDetail extends ServiceTranslationListItem {

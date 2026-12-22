@@ -33,6 +33,7 @@ import { registerFooterTools } from "../dist/tools/footer.js";
 import { registerReviewTools } from "../dist/tools/reviews.js";
 import { registerLeadTools } from "../dist/tools/leads.js";
 import { registerContentBackupTools } from "../dist/tools/content-backups.js";
+import { registerContentDateTools } from "../dist/tools/content-dates.js";
 import { VOCABULARIES } from "../dist/lib/vocabularies.js";
 
 const PROJECT = "staging";
@@ -94,6 +95,7 @@ before(() => {
     registerLeadTools,
     registerReviewTools,
     registerContentBackupTools,
+    registerContentDateTools,
   ]) {
     register(server);
   }
@@ -3827,4 +3829,103 @@ test("content backups: restore and delete refuse without confirm; a backup needs
   assert.equal(definitions.get("restore_content_backup").annotations.destructiveHint, true);
   assert.equal(definitions.get("list_backup_parts").annotations.readOnlyHint, true);
   assert.equal(definitions.get("list_content_backups").annotations.readOnlyHint, true);
+});
+
+test("set_content_date: one language back to a day, or every language now (WEB #203)", async () => {
+  globalThis.fetch = routedFetch({
+    "/admin/languages": LANGUAGES,
+    "/admin/pages/52/content-date": {
+      status: "success",
+      message: "The page 52's \"Updated\" date in 'en' set to 2026-11-02.",
+      data: {
+        type: "page",
+        id: 52,
+        date: "2026-11-02T12:00:00Z",
+        translations: [
+          { language_id: 22, language_code: "en", content_updated_at: "2026-11-02T12:00:00Z", changed: true },
+        ],
+      },
+    },
+  });
+  let r = await call("set_content_date", { project: PROJECT, type: "page", id: 52, language: "en", date: "2026-11-02" });
+  assert.ok(!isError(r), r.content?.[0]?.text);
+  assert.equal(lastCall().method, "PUT");
+  assert.ok(lastCall().url.endsWith("/admin/pages/52/content-date"), lastCall().url);
+  assert.deepEqual(lastBody(), { language_id: 22, date: "2026-11-02T12:00:00Z" });
+  const out = JSON.parse(r.content[0].text);
+  assert.deepEqual(out.translations, [
+    { language: "en", content_updated_at: "2026-11-02T12:00:00Z", changed: true },
+  ]);
+
+  // Every language, marked as updated now: no date, no language.
+  r = await call("set_content_date", { project: PROJECT, type: "post", id: 4275, all_languages: true });
+  assert.ok(!isError(r));
+  assert.ok(lastCall().url.endsWith("/admin/posts/4275/content-date"));
+  assert.deepEqual(lastBody(), { all_languages: true });
+
+  // A full date-time goes as it is.
+  await call("set_content_date", {
+    project: PROJECT, type: "service", id: 21, language: "en", date: "2026-10-01T08:30:00+03:00",
+  });
+  assert.ok(lastCall().url.endsWith("/admin/services/21/content-date"));
+  assert.deepEqual(lastBody(), { language_id: 22, date: "2026-10-01T08:30:00+03:00" });
+});
+
+test("set_content_date: exactly one of language / all_languages, and a real date", async () => {
+  for (const args of [
+    { project: PROJECT, type: "page", id: 52 },
+    { project: PROJECT, type: "page", id: 52, language: "en", all_languages: true },
+    { project: PROJECT, type: "page", id: 52, language: "en", date: "21.12.2026" },
+  ]) {
+    calls = [];
+    const r = await call("set_content_date", args);
+    assert.ok(isError(r), JSON.stringify(args));
+    assert.equal(calls.length, 0, "must not call the API");
+  }
+  const { type } = definitions.get("set_content_date").inputSchema;
+  assert.ok(!type.safeParse("doctor").success);
+  assert.equal(definitions.get("set_content_date").annotations.readOnlyHint, false);
+});
+
+test("check_language_consistency: a read-only GET with the reference and one language", async () => {
+  globalThis.fetch = routedFetch({
+    "/language-consistency": {
+      status: "success",
+      data: {
+        type: "page", id: 52, reference_language: "en", languages_checked: ["de"],
+        summary: "1 of 1 language(s) differ from 'en': de (1).",
+        mismatches: { de: [{ fact: "price", value: "1990 EUR", issue: "missing", in_reference: ["package section 30 price"] }] },
+      },
+    },
+  });
+  let r = await call("check_language_consistency", { project: PROJECT, type: "page", id: 52 });
+  assert.ok(!isError(r));
+  assert.equal(lastCall().method, "GET");
+  assert.ok(lastCall().url.endsWith("/admin/pages/52/language-consistency"), lastCall().url);
+  assert.equal(JSON.parse(r.content[0].text).mismatches.de[0].value, "1990 EUR");
+
+  r = await call("check_language_consistency", {
+    project: PROJECT, type: "service", id: 21, reference_language: "en", language: "de",
+  });
+  assert.ok(lastCall().url.endsWith("/admin/services/21/language-consistency?reference=en&language=de"), lastCall().url);
+  assert.equal(definitions.get("check_language_consistency").annotations.readOnlyHint, true);
+});
+
+test("get_page / get_service / get_post show each language's Updated date (WEB #203)", async () => {
+  const tr = { language: { id: 22, code: "en", name: "English" }, title: "T", slug: "t",
+    content_updated_at: "2026-11-02T12:00:00Z" };
+  globalThis.fetch = routedFetch({
+    "/admin/pages/52": { status: "success", data: { id: 52, translations: [tr] } },
+    "/admin/services/21": { status: "success", data: { id: 21, status: "published", translations: [tr] } },
+    "/admin/posts/4275": { status: "success", data: { id: 4275, status: "published", translations: [{ ...tr, content: "" }] } },
+  });
+  for (const [name, args] of [
+    ["get_page", { page_id: 52 }],
+    ["get_service", { service_id: 21 }],
+    ["get_post", { post_id: 4275 }],
+  ]) {
+    const r = await call(name, { project: PROJECT, ...args });
+    assert.ok(!isError(r), `${name}: ${r.content?.[0]?.text}`);
+    assert.equal(JSON.parse(r.content[0].text).translations[0].content_updated_at, "2026-11-02T12:00:00Z", name);
+  }
 });

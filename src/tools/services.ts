@@ -261,6 +261,7 @@ export function registerServiceTools(server: McpServer): void {
             canonical_url: t.canonical_url,
             robots_index: t.robots_index,
             robots_follow: t.robots_follow,
+            content_updated_at: t.content_updated_at ?? null,
           })),
         });
       }),

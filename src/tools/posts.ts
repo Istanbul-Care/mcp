@@ -143,6 +143,8 @@ export function registerPostTools(server: McpServer): void {
             robots_follow: translation.robots_follow,
             revision_number: translation.revision_number,
             needs_update: translation.need_update,
+            // The site's "Updated" date here; set_content_date changes it.
+            content_updated_at: translation.content_updated_at ?? null,
             content: include_content ? translation.content : undefined,
           })),
         });
