@@ -1126,6 +1126,30 @@ export function registerComponentTools(server: McpServer): void {
         "Replaces the whole list; [] removes the pills; leave it out to keep them.",
     );
 
+  // When the popup may open (WEB #179): site-wide, not per language. The
+  // backend holds them to 0–600 s and 0–100 %.
+  const POPUP_REASONS =
+    "after the wait the popup opens on the first of: the page read to popup_scroll_percent, the pointer " +
+    "leaving towards the browser's tabs, or a form typed in and left unsent — never on time alone";
+  const popupDelay = (where: string, fallback: number) =>
+    z
+      .number()
+      .int()
+      .min(0)
+      .max(600)
+      .optional()
+      .describe(`Seconds on ${where} before the popup may open (default ${fallback}); ${POPUP_REASONS}.`);
+  const popupScrollPercent = z
+    .number()
+    .int()
+    .min(0)
+    .max(100)
+    .optional()
+    .describe(
+      "How far down the page (%) the visitor must have scrolled for the popup to open once the wait is over " +
+        "(default 50; 0 = right after the wait). A scroll made during the wait counts the moment it ends.",
+    );
+
   server.registerTool(
     "create_global_setting",
     {
@@ -1176,6 +1200,9 @@ export function registerComponentTools(server: McpServer): void {
           .min(0)
           .optional()
           .describe("The v8 popup's picture (a portrait photo, WebP); 0 removes it. Never a photo of someone who left the clinic."),
+        popup_delay_home_seconds: popupDelay("the home page", 30),
+        popup_delay_seconds: popupDelay("every other page", 15),
+        popup_scroll_percent: popupScrollPercent,
         rating_badges: ratingBadges.optional(),
         is_active: z.boolean().optional(),
         language_id: z.number().int(),
@@ -1207,7 +1234,7 @@ export function registerComponentTools(server: McpServer): void {
       title: "Update the brand's global settings",
       description:
         "Edits the site-wide settings (robots/llms.txt/llms-full.txt, site URL, scripts, favicon, flags, the " +
-        "brand's embeds, the review pills in the team hero). Pass only what changes; the contact/social text is per-language — use " +
+        "popup's design and when it opens, the brand's embeds, the review pills in the team hero). Pass only what changes; the contact/social text is per-language — use " +
         "the translate tools (the popup's fixed lines: set_popup_features). embed_media is the exception to 'only what changes': it replaces " +
         "the whole list. Requires login.",
       inputSchema: {
@@ -1269,6 +1296,9 @@ export function registerComponentTools(server: McpServer): void {
           .min(0)
           .optional()
           .describe("The v8 popup's picture (a portrait photo, WebP); 0 removes it. Never a photo of someone who left the clinic."),
+        popup_delay_home_seconds: popupDelay("the home page", 30),
+        popup_delay_seconds: popupDelay("every other page", 15),
+        popup_scroll_percent: popupScrollPercent,
         rating_badges: ratingBadges.optional(),
         is_active: z.boolean().optional(),
         embed_media: z

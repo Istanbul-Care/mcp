@@ -466,6 +466,39 @@ test("update_global_setting: can put the lead form in the popup", async () => {
   assert.deepEqual(lastBody(), { popup_show_form: true });
 });
 
+test("update_global_setting: when the popup opens — the waits and the share of the page read (WEB #179)", async () => {
+  const r = await call("update_global_setting", {
+    project: PROJECT,
+    setting_id: 1,
+    popup_delay_home_seconds: 45,
+    popup_delay_seconds: 0,
+    popup_scroll_percent: 70,
+  });
+  assert.ok(!isError(r));
+  assert.equal(lastCall().method, "PUT");
+  assert.ok(lastCall().url.endsWith("/admin/global-settings/1"));
+  assert.deepEqual(lastBody(), { popup_delay_home_seconds: 45, popup_delay_seconds: 0, popup_scroll_percent: 70 });
+
+  for (const name of ["update_global_setting", "create_global_setting"]) {
+    const schema = definitions.get(name).inputSchema;
+    assert.ok(schema.popup_delay_home_seconds.safeParse(600).success);
+    assert.ok(!schema.popup_delay_home_seconds.safeParse(601).success);
+    assert.ok(!schema.popup_delay_seconds.safeParse(-1).success);
+    assert.ok(!schema.popup_delay_seconds.safeParse(7.5).success);
+    assert.ok(schema.popup_scroll_percent.safeParse(0).success);
+    assert.ok(!schema.popup_scroll_percent.safeParse(101).success);
+  }
+});
+
+test("get_component: global settings show when the popup opens", async () => {
+  const setting = { id: 1, popup_enabled: true, popup_delay_home_seconds: 30, popup_delay_seconds: 15, popup_scroll_percent: 50 };
+  globalThis.fetch = routedFetch({ "/admin/global-settings/1": { status: "success", data: setting } });
+  const out = JSON.parse(
+    (await call("get_component", { project: PROJECT, component: "global_setting", component_id: 1 })).content[0].text,
+  );
+  assert.deepEqual(out.data, setting);
+});
+
 test("create_card / update_card / delete_card hit the right verbs and paths", async () => {
   await call("create_card", { project: PROJECT, language_id: 22, title: "Card" });
   assert.equal(lastCall().method, "POST");
