@@ -461,9 +461,14 @@ export const VOCABULARIES: Record<string, Vocabulary> = {
       { value: "303", label: "See other" },
       { value: "307", label: "Temporary redirect" },
       { value: "308", label: "Permanent redirect" },
+      {
+        value: "410",
+        label: "Gone",
+        note: "No redirect: the address answers 410 and has no target_url (a page removed for good, e.g. a doctor who left).",
+      },
     ],
     on_unknown: "Defaults to 301.",
-    note: "source_url must be '/v1/{lang}/pages/{slug}' and target_url '/{lang}/{path}/' with both slashes.",
+    note: "source_url must be '/v1/{lang}/pages/{slug}' and target_url '/{lang}/{path}/' with both slashes; a 410 has no target_url.",
   },
 
   content_status: {

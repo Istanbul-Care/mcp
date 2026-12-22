@@ -93,20 +93,27 @@ function registerListDelete(
     entity: string; // singular, for tool names / id param
     collection: string; // plural, for the URL segment
     label: string; // human label for descriptions
+    /** More of the list's query filters, sent as they are. */
+    listFilters?: Record<string, z.ZodTypeAny>;
+    /** Added to the list tool's description. */
+    listNote?: string;
   },
 ): void {
-  const { entity, collection, label } = opts;
+  const { entity, collection, label, listFilters, listNote } = opts;
   const idParam = `${entity}_id`;
 
   server.registerTool(
     `list_${collection.replace(/-/g, "_")}`,
     {
       title: `List ${label}`,
-      description: `Lists the ${label} configured for a brand. Requires login.`,
+      description:
+        `Lists the ${label} configured for a brand. Requires login.` +
+        (listNote ? ` ${listNote}` : ""),
       inputSchema: {
         project: projectParam,
         limit: z.number().int().min(1).max(200).default(50),
         page: z.number().int().min(1).optional(),
+        ...(listFilters ?? {}),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
@@ -264,16 +271,37 @@ function registerBeforeAfterList(
 
 export function registerComponentTools(server: McpServer): void {
   // ---- Redirects (flat, no translations) --------------------------------
+  // "410" is no redirect: the old address answers 410 Gone and has no target
+  // (WEB #204) — for pages removed for good, so search engines drop them.
+  const GONE = "410";
   const redirectMethod = z
-    .enum(["301", "302", "303", "307", "308"])
-    .describe("HTTP redirect status. 301 = permanent (default), 302/307 = temporary.");
+    .enum(["301", "302", "303", "307", "308", GONE])
+    .describe(
+      "HTTP status. 301 = permanent redirect (default), 302/307 = temporary. " +
+        '"410" = Gone: no redirect and no target — the address answers 410 and search ' +
+        "engines drop it. Use it for pages removed for good, e.g. a doctor who left the " +
+        "clinic; use a 301 when the content moved somewhere.",
+    );
 
-  registerListDelete(server, { entity: "redirect", collection: "redirects", label: "URL redirects" });
+  registerListDelete(server, {
+    entity: "redirect",
+    collection: "redirects",
+    label: "URL redirects",
+    listFilters: {
+      method: redirectMethod
+        .optional()
+        .describe('Only this status, e.g. "410" for the addresses that answer 410 Gone.'),
+      search: z.string().optional().describe("Part of the old (source) or new (target) address."),
+    },
+    listNote:
+      'Each row: source_url (as the site looks it up), source_public_path (as a visitor ' +
+      'sees it), target_url and method; a "410" row is a gone address and its target_url is null.',
+  });
 
   server.registerTool(
     "create_redirect",
     {
-      title: "Create a URL redirect",
+      title: "Create a URL redirect (or a 410 Gone address)",
       description:
         "Adds a source→target URL redirect for a brand. Give both addresses as a visitor " +
         "sees them on the site, with the language prefix the site uses (none for the " +
@@ -282,36 +310,69 @@ export function registerComponentTools(server: McpServer): void {
         "Files (.pdf, .webp) and home pages can't be redirected. Saving it also rewrites the " +
         "stored links to the old address (posts, pages, cards, menus...) to the new one, as a " +
         "job, when both are pages of the same language; relink_redirected_links does that for " +
-        "redirects saved earlier. Requires login.",
+        'redirects saved earlier. With method "410" and no target_url the address answers ' +
+        "410 Gone instead (a page removed for good, e.g. a doctor who left): nothing is " +
+        "relinked, and relink_redirected_links lists the links still pointing at it " +
+        "(gone_linked) for an editor to remove. Requires login.",
       inputSchema: {
         project: projectParam,
         source_url: z
           .string()
           .describe("The old address, e.g. /de/old-page/ or a full URL on the brand's site."),
-        target_url: z.string().describe("Where it should go, e.g. /de/new-page/."),
+        target_url: z
+          .string()
+          .optional()
+          .describe(
+            'Where it should go, e.g. /de/new-page/. Required for a redirect; leave it out for "410".',
+          ),
         method: redirectMethod.default("301"),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
-    async ({ project, ...body }) => guard(() => createEntity(project, "/admin/redirects", body)),
+    async ({ project, ...body }) =>
+      guard(async () => {
+        const method = body.method ?? "301";
+        const target = body.target_url?.trim();
+        if (method === GONE && target) {
+          return fail(
+            'A "410" (Gone) address has no target: leave target_url out, or use 301 to send it somewhere.',
+          );
+        }
+        if (method !== GONE && !target) {
+          return fail(
+            `A ${method} redirect needs a target_url (for a page removed for good, use method "410").`,
+          );
+        }
+        return createEntity(project, "/admin/redirects", {
+          source_url: body.source_url,
+          method,
+          ...(method === GONE ? {} : { target_url: body.target_url }),
+        });
+      }),
   );
 
   server.registerTool(
     "update_redirect",
     {
       title: "Update a URL redirect",
-      description: "Edits an existing redirect. Pass only what changes. Requires login.",
+      description:
+        'Edits an existing redirect. Pass only what changes. method "410" turns it into a ' +
+        "410 Gone address and drops its target; turning a 410 back into a redirect needs " +
+        "method and target_url together. Requires login.",
       inputSchema: {
         project: projectParam,
         redirect_id: z.number().int(),
         source_url: z.string().optional().describe("The old address, as in create_redirect."),
-        target_url: z.string().optional(),
+        target_url: z.string().optional().describe('Not with method "410".'),
         method: redirectMethod.optional(),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
     async ({ project, redirect_id, ...body }) =>
       guard(async () => {
+        if (body.method === GONE && body.target_url?.trim()) {
+          return fail('A "410" (Gone) address has no target: leave target_url out.');
+        }
         await put(project, `/admin/redirects/${redirect_id}`, body);
         return ok({ project, redirect_id, updated: true });
       }),

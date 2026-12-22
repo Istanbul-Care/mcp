@@ -80,6 +80,12 @@ function relinkReport(job: RelinkJob | null, jobId: number) {
     redirects_linked: s.redirects_linked,
     skipped: s.skipped,
     skipped_examples: s.skipped_examples,
+    // Links to addresses that answer 410 Gone: never rewritten, left for an
+    // editor to remove (WEB #204).
+    gone_linked: s.gone_linked,
+    gone_linked_examples: Array.isArray(s.gone_linked_examples)
+      ? (s.gone_linked_examples as unknown[]).slice(0, 20)
+      : undefined,
     top_old_addresses: top.length ? top : undefined,
     examples: Array.isArray(s.examples) ? (s.examples as unknown[]).slice(0, 20) : undefined,
     error: job.error ?? undefined,
@@ -185,7 +191,10 @@ export function registerBulkContentTools(server: McpServer): void {
         "default) only counts: links per old address, examples, and the redirects left out " +
         "and why — 'home' (it ends at a home page, which usually means the page is gone: " +
         "decide where those links should go and use bulk_replace_content), 'other_language', " +
-        "'external', 'loop'. Run it again with dry_run false to write; the pages re-bake by " +
+        "'external', 'loop', 'gone' (the address answers 410 Gone) and 'to_gone' (the redirect " +
+        "ends at a 410 address). Links to a 410 address are never rewritten: gone_linked lists " +
+        "them per address and gone_linked_examples where (table, column, row) — remove or " +
+        "replace them. Run it again with dry_run false to write; the pages re-bake by " +
         "themselves. A redirect saved with create_redirect / update_redirect relinks its own " +
         "old address automatically, so this is for redirects saved earlier. Runs as a job. " +
         "Writing is paused while a Google core update rolls out (see force); a dry run is not. " +

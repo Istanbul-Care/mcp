@@ -131,8 +131,11 @@ true of any child whose create call takes no \`translation\`.
 
 **Deactivate, don't delete.** \`deactivate_*\` is reversible and keeps every
 translation; \`delete_*\` is not. If the URL had traffic, pair the takedown with
-create_redirect — and if the page is only temporarily wrong, leave it up and
-turn robots_index off with the bulk tools instead.
+create_redirect — a 301 to where the content moved, or, when it is gone for
+good with nowhere to send it (a doctor who left the clinic), method "410" with
+no target, so the address answers 410 Gone — and if the page is only
+temporarily wrong, leave it up and turn robots_index off with the bulk tools
+instead.
 
 **Layout side effects.** Enabling page content, a blog layout, or adding a card
 of type \`content\` removes the page's standalone contact form, because those

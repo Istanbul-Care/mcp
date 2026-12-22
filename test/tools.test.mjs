@@ -1159,6 +1159,73 @@ test("create_redirect: POST /admin/redirects forwarding source/target/method", a
   assert.equal(body.method, "301");
 });
 
+test("create_redirect / update_redirect / list_redirects: 410 Gone takes no target (WEB #204)", async () => {
+  // The method enum offers 410, and says what it is for.
+  const method = definitions.get("create_redirect").inputSchema.method;
+  assert.equal(method.parse("410"), "410");
+  assert.match(method.description, /410/);
+  assert.match(method.description, /doctor who left/);
+  assert.equal(definitions.get("create_redirect").inputSchema.target_url.isOptional(), true);
+
+  // A gone address: no target_url in the body at all.
+  let r = await call("create_redirect", { project: PROJECT, source_url: "/de/dr-weg/", method: "410" });
+  assert.ok(!isError(r), r.content?.[0]?.text);
+  assert.equal(lastCall().method, "POST");
+  assert.deepEqual(lastBody(), { source_url: "/de/dr-weg/", method: "410" });
+
+  // A target with 410, or a redirect without one, never reaches the API.
+  const before = calls.length;
+  r = await call("create_redirect", { project: PROJECT, source_url: "/de/x/", target_url: "/de/y/", method: "410" });
+  assert.ok(isError(r));
+  assert.match(r.content[0].text, /410/);
+  r = await call("create_redirect", { project: PROJECT, source_url: "/de/x/", method: "301" });
+  assert.ok(isError(r));
+  assert.match(r.content[0].text, /target_url/);
+  r = await call("update_redirect", { project: PROJECT, redirect_id: 9, target_url: "/de/y/", method: "410" });
+  assert.ok(isError(r));
+  assert.equal(calls.length, before);
+
+  // Turning a redirect into a gone address: only the method is sent.
+  r = await call("update_redirect", { project: PROJECT, redirect_id: 9, method: "410" });
+  assert.ok(!isError(r));
+  assert.equal(lastCall().method, "PUT");
+  assert.ok(lastCall().url.endsWith("/admin/redirects/9"));
+  assert.deepEqual(lastBody(), { method: "410" });
+
+  // The list filters by method, and a gone row reads with a null target.
+  globalThis.fetch = async (url, opts = {}) => {
+    calls.push({ url: String(url), method: opts.method });
+    return new Response(
+      JSON.stringify({
+        status: "success",
+        data: {
+          redirects: [
+            { id: 4, source_url: "/v1/de/pages/dr-weg", source_public_path: "/de/dr-weg/", target_url: null, method: "410" },
+          ],
+          total: 1,
+          page: 1,
+          limit: 50,
+          total_pages: 1,
+        },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  };
+  r = await call("list_redirects", { project: PROJECT, limit: 50, method: "410" });
+  const url = new URL(lastCall().url);
+  assert.equal(url.pathname.endsWith("/admin/redirects"), true);
+  assert.equal(url.searchParams.get("method"), "410");
+  const out = JSON.parse(r.content[0].text);
+  assert.deepEqual(out.data.redirects[0], {
+    id: 4,
+    source_url: "/v1/de/pages/dr-weg",
+    source_public_path: "/de/dr-weg/",
+    target_url: null,
+    method: "410",
+  });
+  assert.match(definitions.get("list_redirects").description, /410/);
+});
+
 test("create_hero: wraps text fields into a translation object", async () => {
   await call("create_hero", {
     project: PROJECT,
@@ -3092,6 +3159,36 @@ test("get_relink_job: GET /admin/redirects/relink/{id} and the top old addresses
   const out = JSON.parse(r.content[0].text);
   assert.deepEqual(out.top_old_addresses, [{ old: "/es/old", new: "/es/new", links: 3 }]);
   assert.equal(out.links_rewritten, 3);
+});
+
+test("get_relink_job: the links to a 410 Gone address are reported, not rewritten (WEB #204)", async () => {
+  const examples = Array.from({ length: 30 }, (_, i) => ({ table: "post_translations", column: "content", row_id: i, old: "/de/dr-weg" }));
+  globalThis.fetch = async (url, opts = {}) => {
+    calls.push({ url: String(url), method: opts.method });
+    return new Response(
+      JSON.stringify({
+        status: "success",
+        data: {
+          id: 42,
+          status: "completed",
+          summary: {
+            dry_run: true,
+            rewritten_occurrences: 0,
+            skipped: { gone: 1, to_gone: 1 },
+            skipped_examples: { gone: ["/de/dr-weg/ -> 410 Gone"] },
+            gone_linked: { "/de/dr-weg": 30 },
+            gone_linked_examples: examples,
+          },
+        },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  };
+  const out = JSON.parse((await call("get_relink_job", { project: PROJECT, job_id: 42 })).content[0].text);
+  assert.deepEqual(out.gone_linked, { "/de/dr-weg": 30 });
+  assert.equal(out.gone_linked_examples.length, 20);
+  assert.deepEqual(out.skipped, { gone: 1, to_gone: 1 });
+  assert.match(definitions.get("relink_redirected_links").description, /gone_linked/);
 });
 
 test("bulk_replace_content: POST /admin/content/bulk-replace with rules, a dry run by default", async () => {

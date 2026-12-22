@@ -14,9 +14,11 @@
  * the backend, so nothing here needs a cache step afterwards.
  *
  * Taking a page down is also an SEO decision: a URL that used to rank should
- * get a redirect (create_redirect) rather than a bare 404, and a page that is
- * only temporarily wrong is better left up with robots_index off — which is
- * what the bulk tools at the bottom are for.
+ * get a redirect (create_redirect) rather than a bare 404, or a 410 when the
+ * content is gone for good with nowhere to send it (a doctor who left:
+ * create_redirect with method "410", WEB #204). A page that is only
+ * temporarily wrong is better left up with robots_index off — which is what
+ * the bulk tools at the bottom are for.
  */
 
 import { z } from "zod";
@@ -64,7 +66,9 @@ export function registerLifecycleTools(server: McpServer): void {
         `Soft-deletes the ${label}: it disappears from the site and its URL stops resolving, ` +
         `but every translation is kept and restore_${entity} brings it back. This is what to ` +
         `use unless the content was a mistake. If the URL had traffic, add a redirect to ` +
-        `wherever the content moved.`,
+        `wherever the content moved — or, if it is gone for good with nowhere to send it ` +
+        `(e.g. a doctor who left), create_redirect with method "410" so the address answers ` +
+        `410 Gone.`,
       params: { [idParam]: z.number().int() },
       method: "post",
       path: (a) => `/admin/${collection}/${a[idParam]}/deactivate`,
