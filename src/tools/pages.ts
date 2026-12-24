@@ -37,6 +37,8 @@ interface PageTranslation {
   section_titles?: Record<string, string> | null;
   /** The "Updated" date the site shows for this language (WEB #203). */
   content_updated_at?: string | null;
+  /** A change that counts, waiting for the week since the date last moved (WEB #180). */
+  content_held_at?: string | null;
 }
 
 /** The sections whose heading a page can write itself, per language. */
@@ -207,7 +209,9 @@ const showDatesParam = z
       "language, when a number or price changes, a paragraph, section, FAQ, card or package is " +
       "added, a link is added or removed, or the meta title / description changes — in the " +
       "page's text or on its cards, packages and FAQs — not on wording, spelling, translation, " +
-      "name, design, picture or link-target edits (WEB #203). set_content_date sets it by hand.",
+      "name, design, picture or link-target edits (WEB #203) — and at most once a week: a " +
+      "change saved within 7 days of its last move waits (content_held_at) and the date moves " +
+      "when the week is over (WEB #180). set_content_date sets it by hand.",
   );
 
 const layoutStyleParam = z
@@ -791,6 +795,8 @@ export function registerPageTools(server: McpServer): void {
             section_titles: t.section_titles ?? null,
             // The site's "Updated" date here; set_content_date changes it.
             content_updated_at: t.content_updated_at ?? null,
+            // Set: a counted change waits; the date moves a week after content_updated_at.
+            content_held_at: t.content_held_at ?? null,
           })),
         });
       }),

@@ -53,6 +53,8 @@ export interface PostTranslationListItem {
   updated_at: string;
   /** The "Updated" date the site shows (WEB #114, #203); set_content_date changes it. */
   content_updated_at?: string | null;
+  /** A change that counts waiting for the week since the date last moved (WEB #180). */
+  content_held_at?: string | null;
 }
 
 export interface PostTranslationDetail extends PostTranslationListItem {
@@ -249,6 +251,8 @@ export interface ServiceTranslationListItem {
   excerpt?: string | null;
   /** The "Updated" date the site shows (WEB #203); set_content_date changes it. */
   content_updated_at?: string | null;
+  /** A change that counts waiting for the week since the date last moved (WEB #180). */
+  content_held_at?: string | null;
 }
 
 export interface ServiceTranslationDetail extends ServiceTranslationListItem {

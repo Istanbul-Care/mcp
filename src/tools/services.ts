@@ -262,6 +262,8 @@ export function registerServiceTools(server: McpServer): void {
             robots_index: t.robots_index,
             robots_follow: t.robots_follow,
             content_updated_at: t.content_updated_at ?? null,
+            // Set: a counted change waits; the date moves a week after content_updated_at.
+            content_held_at: t.content_held_at ?? null,
           })),
         });
       }),

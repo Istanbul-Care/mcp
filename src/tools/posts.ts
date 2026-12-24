@@ -145,6 +145,8 @@ export function registerPostTools(server: McpServer): void {
             needs_update: translation.need_update,
             // The site's "Updated" date here; set_content_date changes it.
             content_updated_at: translation.content_updated_at ?? null,
+            // Set: a counted change waits; the date moves a week after content_updated_at.
+            content_held_at: translation.content_held_at ?? null,
             content: include_content ? translation.content : undefined,
           })),
         });

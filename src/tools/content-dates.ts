@@ -10,7 +10,9 @@
  * move it. `set_content_date` is the hand override: put back a date a save
  * moved wrongly, or mark a real update the rule did not see. On 2026-12-21 a
  * doctor's job title re-saved in 10 languages had dated IC's cost page and
- * ~30 package pages (WEB #180).
+ * ~30 package pages (WEB #180). Since 24.12 the date moves at most once a
+ * week: a counted change saved within 7 days of its last move waits in
+ * content_held_at and the backend moves the date when the week is over.
  *
  * `check_language_consistency` lists, per language, the prices, graft counts,
  * durations, package names, doctors and guarantee mentions that differ from
@@ -69,7 +71,10 @@ export function registerContentDateTools(server: McpServer): void {
         "this: the date moves by itself when a save changes a number or price, adds a " +
         "paragraph, section or FAQ, adds or removes a link, or changes the meta title or " +
         "description — in that language only — and never for wording, spelling, translation " +
-        "fixes, a name or job title, pictures or layout. Use it (1) to PUT BACK a date a save " +
+        "fixes, a name or job title, pictures or layout — and at most once a week: a change " +
+        "saved within 7 days of the date's last move waits (get_* show it as content_held_at) " +
+        "and the date moves by itself when that week is over (WEB #180). A date set here is " +
+        "never held and drops a waiting change. Use it (1) to PUT BACK a date a save " +
         "moved wrongly: `date` = the day it showed before (get_page / get_service / get_post " +
         "show each language's content_updated_at); (2) to MARK AS UPDATED NOW a real update " +
         "the rule did not see: leave out `date`. Give `language` for one language, or " +
