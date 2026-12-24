@@ -30,6 +30,7 @@ import {
   getSession,
   getToken,
   rememberCredential,
+  setRefresh,
   type AuthedUser,
 } from "./session.js";
 
@@ -40,6 +41,24 @@ interface LoginOk {
   access_token: string;
   expires_in: number;
   user: AuthedUser;
+  /** The MCP session (WEB #182): the token that gets the next access token. */
+  refresh_token?: string | null;
+  session_id?: string | null;
+  session_expires_at?: string | null;
+}
+
+/** Keep the MCP session the sign-in opened, for the brands the token works on. */
+function keepRefresh(anchor: ProjectId, reply: LoginOk, access: BrandAccess[]): void {
+  if (!reply.refresh_token || !reply.session_id) return;
+  const expiresAt = Date.parse(reply.session_expires_at ?? "");
+  setRefresh({
+    token: reply.refresh_token,
+    sessionId: reply.session_id,
+    anchor,
+    brands: access.filter((a) => a.access === "yes").map((a) => a.project),
+    expiresAt: Number.isFinite(expiresAt) ? expiresAt : Date.now() + 30 * 24 * 3600_000,
+    user: reply.user,
+  });
 }
 interface LoginChallenge {
   status: "otp_required";
@@ -235,6 +254,7 @@ export async function startBrowserLogin(anchor: ProjectId): Promise<Flow> {
             // own. Keep it, and tomorrow's sign-in happens without anyone.
             rememberCredential(email, password);
             const access = await probeBrands(reply.access_token, reply.expires_in, reply.user);
+            keepRefresh(anchor, reply, access);
             settle({ user: reply.user, access });
             setTimeout(close, 1500);
             return send(res, 200, page.done(reply.user, access));
@@ -260,6 +280,7 @@ export async function startBrowserLogin(anchor: ProjectId): Promise<Flow> {
             return send(res, 200, page.otp(nonce, "your inbox", "That code was not accepted."));
           }
           const access = await probeBrands(reply.access_token, reply.expires_in, reply.user);
+          keepRefresh(anchor, reply, access);
           pending = null;
           settle({ user: reply.user, access });
           setTimeout(close, 1500);

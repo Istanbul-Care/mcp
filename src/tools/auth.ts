@@ -2,13 +2,17 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { post } from "../api/client.js";
-import { getProject } from "../config/projects.js";
+import { PROJECT_IDS, getProject } from "../config/projects.js";
+import { refreshToken } from "../auth/refresh.js";
 import {
   challengeStatus,
   MCP_SIGN_IN,
   clearSession,
   describeSessions,
   getChallenge,
+  getRefresh,
+  getToken,
+  setRefresh,
   resolveCredentials,
   setChallenge,
   setSession,
@@ -279,11 +283,26 @@ export function registerAuthTools(server: McpServer): void {
     },
     async () =>
       guard(async () => {
-        const sessions = describeSessions();
+        let sessions = describeSessions();
+        // A run-out token with a live MCP session is renewed here, not
+        // reported as signed out (WEB #182).
+        const record = getRefresh();
+        if (sessions.length === 0 && record) {
+          await refreshToken(record.anchor);
+          sessions = describeSessions();
+        }
+        const live = getRefresh();
+        const mcpSession = live
+          ? {
+              signed_in_as: live.user.email,
+              renews_silently_until: new Date(live.expiresAt).toISOString(),
+              note: "Each use extends it by 30 days; it can be ended in the panel (Users → MCP sign-ins) or with logout everywhere: true.",
+            }
+          : null;
         return ok(
           sessions.length === 0
-            ? { authenticated_projects: [], note: "No active sessions — call login first." }
-            : { authenticated_projects: sessions },
+            ? { authenticated_projects: [], mcp_session: mcpSession, note: "No active sessions — call login first." }
+            : { authenticated_projects: sessions, mcp_session: mcpSession },
         );
       }),
   );
@@ -292,14 +311,47 @@ export function registerAuthTools(server: McpServer): void {
     "logout",
     {
       title: "Drop a brand's session",
-      description: "Forgets the in-memory token and any pending OTP challenge for a brand.",
-      inputSchema: { project: projectParam },
+      description:
+        "Forgets the token and any pending OTP challenge for a brand. With everywhere: true it also ends this " +
+        "MCP's sign-in on the server (WEB #182) — every brand, and no silent renewal: the next call needs `login` again.",
+      inputSchema: {
+        project: projectParam,
+        everywhere: z.boolean().optional().describe("Also end the MCP sign-in itself on every brand (default false)."),
+      },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
-    async ({ project }) =>
+    async ({ project, everywhere }) =>
       guard(async () => {
-        clearSession(project);
-        return ok({ project, cleared: true, brand: getProject(project).name });
+        let ended: boolean | undefined;
+        if (everywhere) {
+          const record = getRefresh();
+          if (record) {
+            const token = getToken(record.anchor);
+            try {
+              const response = await fetch(
+                `${getProject(record.anchor).apiBaseUrl.replace(/\/+$/, "")}/auth/mcp-sessions/${encodeURIComponent(record.sessionId)}`,
+                {
+                  method: "DELETE",
+                  headers: token ? { authorization: `Bearer ${token}` } : {},
+                  signal: AbortSignal.timeout(20_000),
+                },
+              );
+              ended = response.ok;
+            } catch {
+              ended = false;
+            }
+          }
+          setRefresh(null);
+          for (const brand of PROJECT_IDS) clearSession(brand);
+        } else {
+          clearSession(project);
+        }
+        return ok({
+          project,
+          cleared: true,
+          brand: getProject(project).name,
+          ...(everywhere ? { everywhere: true, server_session_ended: ended ?? null } : {}),
+        });
       }),
   );
 }

@@ -50,7 +50,98 @@ function buildVideoObject(meta: {
   return schema;
 }
 
+interface IndexNowSubmission {
+  id: number;
+  created_at: string;
+  source: string;
+  user_email?: string | null;
+  host: string;
+  url_count: number;
+  urls: string[];
+  indexnow_status?: number | null;
+  indexnow_detail?: string | null;
+  bing_status?: number | null;
+  bing_detail?: string | null;
+  accepted: boolean;
+}
+
 export function registerSeoTools(server: McpServer): void {
+  // ---- IndexNow by hand (WEB #206, #214) ---------------------------------
+  server.registerTool(
+    "submit_indexnow",
+    {
+      title: "Send addresses to IndexNow (and Bing)",
+      description:
+        "Tells IndexNow (Bing, Yandex, Seznam, Naver…) — and Bing's URL Submission when the brand has a Bing " +
+        "Webmaster key — that these addresses changed, now. Give full addresses on this brand's own site (others " +
+        "are left out and listed back), or whole_sitemap: true for every address in its sitemap. The site already " +
+        "sends each page it changes on its own, right after the change reaches it; use this for a re-send, a check, " +
+        "or pages changed before that existed. 200/202 = received. Every send is logged (indexnow_history). " +
+        "Admins and the SEO role. Requires login.",
+      inputSchema: {
+        project: projectParam,
+        urls: z.array(z.string().url()).max(10000).optional().describe("Full https addresses on this brand's site."),
+        whole_sitemap: z.boolean().optional().describe("Send every address in the site's sitemap instead (default false)."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ project, urls, whole_sitemap }) =>
+      guard(async () => {
+        if (!whole_sitemap && !(urls && urls.length)) {
+          return fail("Give the addresses to send, or whole_sitemap: true.");
+        }
+        const reply = await post<{ submission: IndexNowSubmission; rejected: string[]; bing_configured: boolean }>(
+          project,
+          "/admin/indexnow/submit",
+          { urls: urls ?? [], whole_sitemap: Boolean(whole_sitemap), source: "mcp" },
+        );
+        const sub = reply.submission;
+        return ok({
+          project,
+          sent: sub.url_count,
+          indexnow: { status: sub.indexnow_status, received: sub.accepted, detail: sub.indexnow_detail ?? undefined },
+          bing: reply.bing_configured
+            ? { status: sub.bing_status, detail: sub.bing_detail ?? undefined }
+            : "not configured (no Bing Webmaster API key for this brand yet)",
+          left_out_not_this_site: reply.rejected,
+          submission_id: sub.id,
+        });
+      }),
+  );
+
+  server.registerTool(
+    "indexnow_history",
+    {
+      title: "What was sent to IndexNow",
+      description:
+        "The latest sends to IndexNow / Bing made by hand from the panel or the MCP (WEB #206, #214): when, by whom, " +
+        "how many addresses, the first of them, and the answers (200/202 = received). Requires login.",
+      inputSchema: {
+        project: projectParam,
+        limit: z.number().int().min(1).max(500).default(20),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ project, limit }) =>
+      guard(async () => {
+        const rows = await get<IndexNowSubmission[]>(project, "/admin/indexnow/history", { limit });
+        return ok({
+          project,
+          submissions: rows.map((r) => ({
+            id: r.id,
+            at: r.created_at,
+            source: r.source,
+            by: r.user_email ?? undefined,
+            addresses: r.url_count,
+            first: r.urls.slice(0, 5),
+            indexnow: r.indexnow_status,
+            bing: r.bing_status ?? undefined,
+            received: r.accepted,
+          })),
+        });
+      }),
+  );
+
   server.registerTool(
     "list_seo_schemas",
     {

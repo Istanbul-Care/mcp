@@ -106,7 +106,7 @@ export function registerLifecycleTools(server: McpServer): void {
     title: "Update a service",
     description:
       "Edits a service's own fields: publication status, categories, images, the cards that " +
-      "make up its body, its position, its card price (price_from, price_currency) and its own " +
+      "make up its body, its position, its author (author_id), its card price (price_from, price_currency) and its own " +
       "banner videos (banner_video_id wide for computers, banner_video_mobile_id upright for " +
       "phones) — for these one sent, even as null, changes it; one left out keeps it. Text is " +
       "per-language — use update_service_translation. Publishing is just status: 'published'.",
@@ -141,6 +141,14 @@ export function registerLifecycleTools(server: McpServer): void {
         .nullable()
         .optional()
         .describe("ISO 4217 code of price_from: 'EUR', 'GBP', 'USD'. null means EUR."),
+      author_id: z
+        .number()
+        .int()
+        .optional()
+        .describe(
+          "The panel user named as the treatment's author on its page and in its structured data (WEB #181) — " +
+            "a real person (e.g. the doctor who wrote or owns the text), never a bot account. Admins only; left out keeps it.",
+        ),
     },
     method: "put",
     path: (a) => `/admin/services/${a.service_id}`,
@@ -157,6 +165,7 @@ export function registerLifecycleTools(server: McpServer): void {
       sort_order: a.sort_order,
       price_from: a.price_from,
       price_currency: a.price_currency,
+      author_id: a.author_id,
     }),
     checks: (a) =>
       a.status === "scheduled" && !a.scheduled_at

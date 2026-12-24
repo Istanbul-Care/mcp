@@ -1178,6 +1178,15 @@ export function registerComponentTools(server: McpServer): void {
           .boolean()
           .optional()
           .describe("Also a pill in the team hero (default true); the v8 footer's licence row shows every badge as a card."),
+        as_of: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .nullable()
+          .optional()
+          .describe(
+            "The day the score and the count were read on the platform, YYYY-MM-DD (WEB #107). The footer's card shows it " +
+              "('as of 24 Dec 2026') so an old number reads as old — set it whenever rating or count change.",
+          ),
       }),
     )
     .max(6)

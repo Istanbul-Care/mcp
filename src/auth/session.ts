@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
 
 import type { ProjectId } from "../config/projects.js";
@@ -288,5 +288,74 @@ export function resolveCredentials(
  * app/middleware/panel_gate.py): a token lifted from the panel and used raw is
  * refused.
  */
-export const MCP_SIGN_IN = { client: "mcp" } as const;
+export const MCP_SIGN_IN = {
+  client: "mcp",
+  // Shown in the panel's list of MCP sign-ins, so a person can tell which
+  // computer a session is before ending it (WEB #182).
+  client_label: `ic-content MCP on ${hostname().slice(0, 100)}`,
+} as const;
+
+/* ------------------------------------------------------------------ *
+ * The MCP session (WEB #182)
+ *
+ * At sign-in the backend hands the MCP, beside the 24-hour access token, a
+ * session token. When the access token runs out, POST /auth/refresh on the
+ * brand that issued it trades the session token for a new one — no
+ * password, no e-mailed code. Each use keeps the session alive for another
+ * 30 days, so someone who works every day is never signed out; one left
+ * unused that long, or ended in the panel, needs a new sign-in.
+ *
+ * Kept on disk (0600) next to the sessions, never shown to the agent.
+ * ------------------------------------------------------------------ */
+
+export interface McpRefresh {
+  token: string;
+  sessionId: string;
+  /** The brand that issued it — the only one whose /auth/refresh knows it. */
+  anchor: ProjectId;
+  /** Brands the token worked on at sign-in; a new token is set on each. */
+  brands: ProjectId[];
+  /** Epoch ms when the session runs out unless used again. */
+  expiresAt: number;
+  user: AuthedUser;
+}
+
+const refreshFile = (): string =>
+  process.env.ICMCP_REFRESH_FILE || join(homedir(), ".ic-content-mcp", "mcp-session.json");
+
+let refreshRecord: McpRefresh | null | undefined;
+
+export function getRefresh(): McpRefresh | null {
+  if (refreshRecord === undefined) {
+    refreshRecord = null;
+    if (persistEnabled()) {
+      try {
+        const file = refreshFile();
+        if (existsSync(file)) {
+          const data = JSON.parse(readFileSync(file, "utf8")) as Partial<McpRefresh>;
+          if (typeof data.token === "string" && typeof data.anchor === "string" && Array.isArray(data.brands)) {
+            refreshRecord = data as McpRefresh;
+          }
+        }
+      } catch {
+        // Unreadable is the same as absent.
+      }
+    }
+  }
+  if (refreshRecord && refreshRecord.expiresAt <= Date.now()) return null;
+  return refreshRecord;
+}
+
+export function setRefresh(record: McpRefresh | null): void {
+  refreshRecord = record;
+  if (!persistEnabled()) return;
+  try {
+    const file = refreshFile();
+    const dir = dirname(file);
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(file, JSON.stringify(record ?? {}), { mode: 0o600 });
+  } catch {
+    // Best effort: without it the person signs in again when the token ends.
+  }
+}
 
