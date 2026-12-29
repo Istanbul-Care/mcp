@@ -1227,9 +1227,9 @@ export function registerComponentTools(server: McpServer): void {
         .array(
           z.object({
             kind: z
-              .enum(["whatsapp", "maps", "hours", "videos", "phone", "custom"])
+              .enum(["doctor", "whatsapp", "maps", "hours", "videos", "phone", "custom"])
               .describe(
-                "whatsapp (the brand's own WhatsApp link), maps (needs url: the Google Maps link), hours (type the hours as title), " +
+                "doctor (title: the brand's lead doctor's name as on the site; the small line is 'Your doctor' in each language), whatsapp (the brand's own WhatsApp link), maps (needs url: the Google Maps link), hours (type the hours as title), " +
                   "videos (the brand's YouTube channel), phone (the brand's number), custom (your own texts and link).",
               ),
             title: localText.describe("The bold line, one text for every language or {language code: text}; empty: the site's own words."),
