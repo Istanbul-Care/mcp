@@ -53,6 +53,16 @@ export const VOCABULARIES: Record<string, Vocabulary> = {
         label: "SEO text (v8)",
         note: "One row on the brand's navy: the card's picture beside the eyebrow (the per-language small line over the title), the title as the heading and the description as prose. Every <h3> in the description, with what follows it up to the next <h3>, becomes a question that opens and closes; the text before the first <h3> stays as it is. text_position: 'left' puts the text left (picture right), 'right' the text right (picture first). Two seo_text cards one after the other read as one section (the agency's two-row SEO block). Rendered by the site since 2026-11-03 (staging).",
       },
+      {
+        value: "result_timeline",
+        label: "Result timeline (WEB #202)",
+        note: "The hair growth timeline beside a head that shows each stage (a drawn top view at once, the 360° head turning when the card comes near the screen). The stages come from the description's list: one <li> per stage, <small> its label (Day 1, Month 6), <b> its title, <u> the share of new hair ('60%'), an optional <p> its caption. A <p> before the list is the lead; the eyebrow shows over the title. Two media (before, after) with button_text (e.g. 'Luca, 3,200 grafts') and button_url (e.g. '#patient-results') add the 'A real result' box. Exactly the six stages of the head drawing: Day 1, Week 2, Month 3, Month 3–4, Month 6, Month 12. dark_mode is ignored (always the brand's navy).",
+      },
+      {
+        value: "pane",
+        label: "Pane (WEB #202)",
+        note: "A light pane: the title as the heading, each <ul> list as ticked lines, a <p class=\"warn\"> as a '!' warning, other paragraphs as text. Two pane cards one after the other (grid_columns 6 each) sit side by side in one band; the eyebrow of the first shows over both.",
+      },
       { value: "testimonial_gallery", label: "Testimonial gallery", note: "Media are consumed in pairs; an odd count leaves a gap." },
       { value: "word_cloud", label: "Why choose us", note: "Its description must be a JSON array of {title, description}." },
       { value: "media_slider", label: "Logo row", note: "A row of logos (press, partners, awards), media_ids being the logos. Two designs, picked by the card's dark_mode: false = design 1, the title between two rules and the logos in grey with a button at each end that slides the row on a click; true = design 2, the press strip in the hero's colour, made to sit right after the hero as its continuation: the title is a small uppercase heading (e.g. \"As seen in\"), the logos white and all one height, sliding slowly by themselves and stopping under the mouse. Rendered by the site since 2026-10-01 (design 2 since 2026-10-23)." },
