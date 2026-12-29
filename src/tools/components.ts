@@ -1196,6 +1196,70 @@ export function registerComponentTools(server: McpServer): void {
         "Replaces the whole list; [] removes the pills; leave it out to keep them.",
     );
 
+  // The brand's design kit (WEB #192, #196–#201): which of the new element
+  // designs (Alin's December designs, each built as a design of its own) the
+  // whole site shows. Empty fields keep the element's own design.
+  const localText = z
+    .union([z.string().max(160), z.record(z.string(), z.string().max(160))])
+    .nullable()
+    .optional();
+  const mediaId = (what: string) => z.number().int().min(1).nullable().optional().describe(`Media id: ${what}.`);
+  const designKit = z
+    .object({
+      hero: z
+        .enum(["showcase", "royal", "bright"])
+        .nullable()
+        .optional()
+        .describe(
+          "The home page hero: showcase (big headline with an accent second line, the team cut-out standing on a glass " +
+            "form card, the brand's backdrop, rating pills); royal (the form under the headline, the team faded behind, " +
+            "a glass box with the Google score and count — needs a google rating badge with a count); bright (light, the " +
+            "place pill from the hero's place text, a tall upper-case headline). The hero's own texts stay.",
+        ),
+      hero_team_id: mediaId("the team's cut-out photo (transparent WebP/PNG) for the kit's hero; empty: the hero's side image"),
+      hero_backdrop_id: mediaId("the picture behind the kit's hero; empty: the hero's background image"),
+      banner: z
+        .enum(["photo"])
+        .nullable()
+        .optional()
+        .describe("Every inner page's top: photo = the page's banner picture full width with the trail, title, line, button and the Google rating line."),
+      ribbon: z
+        .array(
+          z.object({
+            kind: z
+              .enum(["whatsapp", "maps", "hours", "videos", "phone", "custom"])
+              .describe(
+                "whatsapp (the brand's own WhatsApp link), maps (needs url: the Google Maps link), hours (type the hours as title), " +
+                  "videos (the brand's YouTube channel), phone (the brand's number), custom (your own texts and link).",
+              ),
+            title: localText.describe("The bold line, one text for every language or {language code: text}; empty: the site's own words."),
+            line: localText.describe("The small line under it, the same way; empty: the site's own."),
+            url: z.string().max(500).nullable().optional().describe("A full https link or a path on the site (/…)."),
+          }),
+        )
+        .max(4)
+        .nullable()
+        .optional()
+        .describe("The trust ribbon under the top of every page (home: under the hero), 2–4 items. Only claims the clinic can back (no '24/7' unless it is)."),
+      cta_band: z.boolean().optional().describe("The 'Get your personal treatment plan' band before the footer on every page."),
+      cta_band_image_id: mediaId("the band's round picture"),
+      faq: z.enum(["split"]).nullable().optional().describe("split = the FAQ title in a dark box with an 'Ask a doctor' button, the questions beside it."),
+      before_after: z.enum(["pairs"]).nullable().optional().describe("pairs = the before/after cases as labelled pairs in a row."),
+      services: z.enum(["cards"]).nullable().optional().describe("cards = the treatments list as photo cards in a grid."),
+      doctors: z.enum(["grid"]).nullable().optional().describe("grid = the team as portrait cards, the lead first."),
+      header: z.enum(["floating"]).nullable().optional().describe("floating = the menu in a rounded bar floating over the page."),
+      sections: z
+        .enum(["bands"])
+        .nullable()
+        .optional()
+        .describe("bands = a treatment's or page's plain text cards as full-width bands, picture and text side by side, alternating."),
+    })
+    .describe(
+      "The brand's design kit: which new element designs the whole site shows. Replaces the whole kit (send every " +
+        "field you want kept); {} switches them all off; leave it out to keep it. A page shows a change once it is " +
+        "rebuilt (a save of the global setting refreshes every page).",
+    );
+
   // When the popup may open (WEB #179): site-wide, not per language. The
   // backend holds them to 0–600 s and 0–100 %.
   const POPUP_REASONS =
@@ -1274,6 +1338,7 @@ export function registerComponentTools(server: McpServer): void {
         popup_delay_seconds: popupDelay("every other page", 15),
         popup_scroll_percent: popupScrollPercent,
         rating_badges: ratingBadges.optional(),
+        design_kit: designKit.optional(),
         is_active: z.boolean().optional(),
         language_id: z.number().int(),
         address: z.string(),
@@ -1304,7 +1369,7 @@ export function registerComponentTools(server: McpServer): void {
       title: "Update the brand's global settings",
       description:
         "Edits the site-wide settings (robots/llms.txt/llms-full.txt, site URL, scripts, favicon, flags, the " +
-        "popup's design and when it opens, the brand's embeds, the review pills in the team hero). Pass only what changes; the contact/social text is per-language — use " +
+        "popup's design and when it opens, the brand's embeds, the review pills in the team hero, the design kit). Pass only what changes; the contact/social text is per-language — use " +
         "the translate tools (the popup's fixed lines: set_popup_features). embed_media is the exception to 'only what changes': it replaces " +
         "the whole list. Requires login.",
       inputSchema: {
@@ -1370,6 +1435,7 @@ export function registerComponentTools(server: McpServer): void {
         popup_delay_seconds: popupDelay("every other page", 15),
         popup_scroll_percent: popupScrollPercent,
         rating_badges: ratingBadges.optional(),
+        design_kit: designKit.optional(),
         is_active: z.boolean().optional(),
         embed_media: z
           .array(embedMediaItem)
