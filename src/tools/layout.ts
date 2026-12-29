@@ -394,7 +394,7 @@ export function registerLayoutTools(server: McpServer): void {
       "renders an Instagram icon whatever the destination is.",
     params: {
       section_id: z.number().int(),
-      label: z.string(),
+      label: z.string().describe("The label may hold {google_rating} and {google_reviews}: the site fills them from the Google review pill (Global Settings → rating badges) in the page's number format, so the footer never keeps an old count (WEB #204)."),
       url: z.string().optional(),
       type: z.string().optional().describe("url | mail | call | text | button."),
       button_text: z.string().optional(),
@@ -422,7 +422,7 @@ export function registerLayoutTools(server: McpServer): void {
     params: {
       section_id: z.number().int(),
       item_id: z.number().int(),
-      label: z.string().optional(),
+      label: z.string().optional().describe("The label may hold {google_rating} and {google_reviews}: the site fills them from the Google review pill (Global Settings → rating badges) in the page's number format, so the footer never keeps an old count (WEB #204)."),
       url: z.string().optional(),
       type: z.string().optional(),
       button_text: z.string().optional(),

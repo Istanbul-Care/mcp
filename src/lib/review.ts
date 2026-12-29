@@ -1,5 +1,6 @@
 /**
- * A blog post's reviewer and review (WEB #200, #115, #116).
+ * A blog post's reviewer and review (WEB #200, #115; going live no longer waits
+ * for a recorded review, WEB #139).
  *
  * The reviewer is a physician, other than the author, who checked what the
  * author wrote. Naming them is not a review: the review is recorded
@@ -56,14 +57,11 @@ export function reviewNote(
   const live = status === "published" || status === "scheduled";
   if (reviewerId == null) {
     // A live post without a reviewer: nothing to fix, the site shows none.
-    return live
-      ? undefined
-      : "No reviewer yet. A post is published or scheduled only after a physician's review " +
-          "is recorded: record_post_review with the physician's reviewer_id.";
+    // Not live either: it may be published as it is (WEB #139) and shows none.
+    return undefined;
   }
   return (
-    "The reviewer is named but their review is not recorded, so the site shows no reviewer" +
-    (live ? "." : " and the post cannot be published or scheduled yet.") +
-    " Once they have reviewed it: record_post_review."
+    "The reviewer is named but their review is not recorded, so the site shows no reviewer " +
+    "(the post can still be published or scheduled). Once they have reviewed it: record_post_review."
   );
 }

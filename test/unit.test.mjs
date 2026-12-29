@@ -491,13 +491,13 @@ test("registry: campaign texts are embedded in the row, keyed by language id", (
   assert.ok(!surface.fields.some((f) => f.name === "bar_text"));
 });
 
-// --- A post's recorded review (WEB #115, #116) ---
+// --- A post's recorded review (WEB #115; going live without one: WEB #139) ---
 import { reviewNote } from "../dist/lib/review.js";
 
 test("reviewNote: a named reviewer without a recorded review", () => {
   const draft = reviewNote(28, 21, null, "draft");
   assert.match(draft, /not recorded/);
-  assert.match(draft, /cannot be published or scheduled/);
+  assert.match(draft, /can still be published or scheduled/);
   assert.match(draft, /record_post_review/);
   const live = reviewNote(28, 21, null, "published");
   assert.match(live, /not recorded/);
@@ -509,6 +509,6 @@ test("reviewNote: a recorded review says nothing; the author as reviewer still d
   assert.match(reviewNote(21, 21, "2026-12-09T10:00:00Z", "draft"), /author is also named/);
 });
 
-test("reviewNote: no reviewer on a draft points at the review it needs", () => {
-  assert.match(reviewNote(28, null, null, "draft"), /physician's review/);
+test("reviewNote: no reviewer on a draft needs nothing (WEB #139)", () => {
+  assert.equal(reviewNote(28, null, null, "draft"), undefined);
 });

@@ -261,9 +261,9 @@ export function registerAuthoringTools(server: McpServer): void {
         "Takes a draft live. Before flipping status it runs the SEO audit and REFUSES if any " +
         "blocking check fails, so a thin or broken post cannot reach the public site. Pass " +
         "force:true to publish anyway (records why in the response). To schedule instead of " +
-        "publishing now, pass scheduled_at as an ISO timestamp. The API also refuses a post " +
-        "without a physician's recorded review (WEB #116) — force does not lift that: record " +
-        "it first with record_post_review. Requires login.",
+        "publishing now, pass scheduled_at as an ISO timestamp. A post without a physician's " +
+        "recorded review may be published (WEB #139): the site then shows no reviewer; to " +
+        "show \"Medically reviewed by\", record it with record_post_review. Requires login.",
       inputSchema: {
         project: projectParam,
         post_id: z.number().int(),
@@ -337,10 +337,10 @@ export function registerAuthoringTools(server: McpServer): void {
     {
       title: "Record a physician's review of a post",
       description:
-        "Records that a physician reviewed the post (WEB #115, #116): from then on the site " +
+        "Records that a physician reviewed the post (WEB #115): from then on the site " +
         "names them as the post's reviewer (the \"reviewed by\" line, reviewedBy and " +
-        "lastReviewed = this date), and the post may be published or scheduled — it cannot " +
-        "be without one. The reviewer must be a panel user marked Physician and not the " +
+        "lastReviewed = this date). Publishing does not wait for it (WEB #139): without one " +
+        "the post shows no reviewer. The reviewer must be a panel user marked Physician and not the " +
         "post's author; reviewer_id left out uses the post's own reviewer. Record a review " +
         "only once the physician has actually reviewed the post. Requires login.",
       inputSchema: {
